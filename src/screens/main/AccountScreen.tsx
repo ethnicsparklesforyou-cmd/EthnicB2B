@@ -244,7 +244,7 @@ export function AccountScreen({ navigation }: Props) {
 
         {/* App version */}
         <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: fontSize.xs, textAlign: 'center', marginTop: 24 }}>
-          Ethnic Sparkles Business v1.0.13 · EEAS Lifestyle
+          Ethnic Sparkles Business v1.0.14 · EEAS Lifestyle
         </Text>
 
       </ScrollView>

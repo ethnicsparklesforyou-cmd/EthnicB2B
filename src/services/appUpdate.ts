@@ -1,7 +1,7 @@
 import { Linking, Platform } from 'react-native';
 import { API_BASE_URL } from './api';
 
-export const CURRENT_APP_VERSION = '1.0.13';
+export const CURRENT_APP_VERSION = '1.0.14';
 
 export interface AppVersionInfo {
   latestVersion: string;
@@ -16,12 +16,12 @@ export interface AppVersionInfo {
 }
 
 export const DEFAULT_B2B_VERSION_CONFIG: AppVersionInfo = {
-  latestVersion: '1.0.13',
-  minVersion: '1.0.13',
+  latestVersion: '1.0.14',
+  minVersion: '1.0.14',
   forceUpdate: false,
-  title: 'Diwali Festive Update! 🪔',
+  title: 'New Version Available',
   message:
-    'Celebrate this Diwali with our exclusive new wholesale collection, special festive deals, and improved speed! Please update your app to continue.',
+    'A new version of Ethnic Sparkles Business is available with performance improvements and new features. Please update to continue.',
   playStoreUrl: 'market://details?id=com.ethnicsparkles.business',
   playStoreWebUrl: 'https://play.google.com/store/apps/details?id=com.ethnicsparkles.business',
   appStoreUrl: 'itms-apps://apps.apple.com/app/id6802537009',

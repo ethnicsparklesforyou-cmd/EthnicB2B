@@ -55,7 +55,7 @@ export function AppUpdateModal({
   if (!visible) return null;
 
   const force = versionInfo?.forceUpdate ?? false;
-  const targetVer = versionInfo?.latestVersion || '1.0.13';
+  const targetVer = versionInfo?.latestVersion || '1.0.14';
   const isIos = Platform.OS === 'ios';
 
   const handleUpdate = () => {
@@ -90,25 +90,53 @@ export function AppUpdateModal({
           style={[
             styles.card,
             {
-              backgroundColor: isDark ? '#1A1228' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(217, 119, 6, 0.45)' : 'rgba(217, 119, 6, 0.3)',
+              backgroundColor: isDark ? '#191224' : '#FFFFFF',
+              borderColor: isDark ? 'rgba(167, 139, 250, 0.25)' : 'rgba(124, 58, 237, 0.15)',
               transform: [{ scale }],
               opacity,
             },
           ]}
         >
-          {/* Top Festive Badge */}
-          <View style={styles.festiveBadge}>
-            <Text style={styles.festiveBadgeText}>🪔 SPECIAL DIWALI UPDATE 🪔</Text>
+          {/* Top Badge */}
+          <View
+            style={[
+              styles.badge,
+              {
+                backgroundColor: isDark ? 'rgba(124, 58, 237, 0.18)' : '#F3E8FF',
+                borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : '#DDD6FE',
+              },
+            ]}
+          >
+            <AppIcon
+              name="cellphone-arrow-down"
+              size={13}
+              color={isDark ? '#C4B5FD' : '#7C3AED'}
+            />
+            <Text
+              style={[
+                styles.badgeText,
+                { color: isDark ? '#C4B5FD' : '#7C3AED', fontFamily: fontFamily.sansBold },
+              ]}
+            >
+              NEW UPDATE AVAILABLE
+            </Text>
           </View>
 
-          {/* Logo with circular festive halo */}
+          {/* App Logo */}
           <View style={styles.logoContainer}>
-            <View style={styles.logoHalo}>
+            <View
+              style={[
+                styles.logoWrap,
+                {
+                  borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : 'rgba(124, 58, 237, 0.25)',
+                  backgroundColor: isDark ? '#231535' : '#F6F2FF',
+                },
+              ]}
+            >
               <Image source={logoImg} style={styles.logo} resizeMode="contain" />
             </View>
             <View style={styles.versionPill}>
-              <Text style={styles.versionPillText}>v{targetVer} Available</Text>
+              <Text style={styles.versionPillText}>v{targetVer}</Text>
             </View>
           </View>
 
@@ -122,7 +150,7 @@ export function AppUpdateModal({
               },
             ]}
           >
-            {versionInfo?.title || 'Diwali Festive Update! 🪔'}
+            {versionInfo?.title || 'New Version Available'}
           </Text>
 
           <Text
@@ -135,7 +163,7 @@ export function AppUpdateModal({
             ]}
           >
             {versionInfo?.message ||
-              'A new version is available with exclusive Diwali designs, festive discounts, and faster performance. Update now for the best experience!'}
+              'A new version of Ethnic Sparkles Business is available with performance improvements, enhanced ordering experience, and new features. Please update to continue.'}
           </Text>
 
           {/* Feature Highlights */}
@@ -143,24 +171,46 @@ export function AppUpdateModal({
             style={[
               styles.highlightsBox,
               {
-                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F9FAFB',
+                backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : '#F9FAFB',
                 borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : '#E5E7EB',
               },
             ]}
           >
             <View style={styles.highlightRow}>
-              <Text style={styles.highlightIcon}>✨</Text>
+              <View
+                style={[
+                  styles.highlightIconWrap,
+                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                ]}
+              >
+                <AppIcon
+                  name="diamond-stone"
+                  size={13}
+                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                />
+              </View>
               <Text
                 style={[
                   styles.highlightText,
                   { color: isDark ? '#E5E7EB' : '#374151', fontFamily: fontFamily.sans },
                 ]}
               >
-                Exclusive Diwali Festive Jewellery
+                Latest exclusive jewellery designs
               </Text>
             </View>
             <View style={styles.highlightRow}>
-              <Text style={styles.highlightIcon}>⚡</Text>
+              <View
+                style={[
+                  styles.highlightIconWrap,
+                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                ]}
+              >
+                <AppIcon
+                  name="lightning-bolt"
+                  size={13}
+                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                />
+              </View>
               <Text
                 style={[
                   styles.highlightText,
@@ -171,14 +221,25 @@ export function AppUpdateModal({
               </Text>
             </View>
             <View style={styles.highlightRow}>
-              <Text style={styles.highlightIcon}>🏷️</Text>
+              <View
+                style={[
+                  styles.highlightIconWrap,
+                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                ]}
+              >
+                <AppIcon
+                  name="shield-check-outline"
+                  size={13}
+                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                />
+              </View>
               <Text
                 style={[
                   styles.highlightText,
                   { color: isDark ? '#E5E7EB' : '#374151', fontFamily: fontFamily.sans },
                 ]}
               >
-                Special B2B festive pricing & offers
+                Performance enhancements & bug fixes
               </Text>
             </View>
           </View>
@@ -252,20 +313,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.35,
     shadowRadius: 20,
   },
-  festiveBadge: {
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
+    paddingVertical: 4.5,
+    borderRadius: 20,
+    borderWidth: 1,
     marginBottom: 16,
   },
-  festiveBadgeText: {
+  badgeText: {
     fontSize: 10.5,
-    fontWeight: '800',
-    color: '#B45309',
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
   logoContainer: {
     position: 'relative',
@@ -273,26 +333,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  logoHalo: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    borderWidth: 2,
-    borderColor: '#D97706',
+  logoWrap: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1E0E2E',
     overflow: 'hidden',
-    shadowColor: '#F59E0B',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 8,
   },
   logo: {
-    width: 94,
-    height: 94,
-    borderRadius: 47,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
   },
   versionPill: {
     position: 'absolute',
@@ -325,19 +378,23 @@ const styles = StyleSheet.create({
   highlightsBox: {
     width: '100%',
     borderRadius: 14,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 12,
     borderWidth: 1,
-    gap: 8,
+    gap: 10,
     marginBottom: 18,
   },
   highlightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
-  highlightIcon: {
-    fontSize: 13,
+  highlightIconWrap: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   highlightText: {
     fontSize: 12,

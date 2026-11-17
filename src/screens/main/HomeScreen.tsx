@@ -2204,7 +2204,7 @@ export function HomeScreen({ navigation }: Props) {
         isDark={isDark}
       />
 
-      {/* ── App Version Update Modal (Diwali Edition) ── */}
+      {/* ── App Version Update Modal ── */}
       <AppUpdateModal
         visible={updateModalVisible}
         versionInfo={versionConfig}
