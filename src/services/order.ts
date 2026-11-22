@@ -1,7 +1,9 @@
 import { API_BASE_URL } from './api';
+import { CART_PRICING } from './cart';
+import { apiFetch } from './http';
 
 async function postJson(url: string, payload: unknown) {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -20,11 +22,11 @@ export async function verifyEmailCheckout(payload: { userId: number; [key: strin
 }
 
 export async function checkoutOrder(payload: Record<string, unknown>) {
-  return postJson(`${API_BASE_URL}orders/checkout`, payload);
+  return postJson(`${API_BASE_URL}orders/checkout`, CART_PRICING ? { ...payload, pricing: CART_PRICING } : payload);
 }
 
 export async function createCodChargeOrder(payload: { userId: number; [key: string]: any }) {
-  return postJson(`${API_BASE_URL}orders/create-cod-charge-order`, payload);
+  return postJson(`${API_BASE_URL}orders/create-cod-charge-order`, CART_PRICING ? { ...payload, pricing: CART_PRICING } : payload);
 }
 
 export async function cancelPayment(payload: { orderId: any; userId: number }) {
@@ -32,13 +34,13 @@ export async function cancelPayment(payload: { orderId: any; userId: number }) {
 }
 
 export async function fetchOrders(userId: number) {
-  const response = await fetch(`${API_BASE_URL}orders/userOrders/${userId}`);
+  const response = await apiFetch(`${API_BASE_URL}orders/userOrders/${userId}`);
   return response.json();
 }
 
 /** Fetches order items + tracking + estimationSummary (same as web's GetOrderWithTracking) */
 export async function fetchOrderWithTracking(orderId: number, userId: number) {
-  const response = await fetch(`${API_BASE_URL}orders/orderItems/${orderId}/${userId}`);
+  const response = await apiFetch(`${API_BASE_URL}orders/orderItems/${orderId}/${userId}`);
   return response.json();
 }
 
@@ -48,22 +50,22 @@ export async function fetchOrderDetails(orderId: number, userId: number) {
 }
 
 export async function fetchInvoiceByNumber(invoiceNumber: string) {
-  const response = await fetch(`${API_BASE_URL}bills/invoice/${invoiceNumber}`);
+  const response = await apiFetch(`${API_BASE_URL}bills/invoice/${invoiceNumber}`);
   return response.json();
 }
 
 export async function fetchInvoiceByOrderId(orderId: number) {
-  const response = await fetch(`${API_BASE_URL}bills/invoice/order/${orderId}`);
+  const response = await apiFetch(`${API_BASE_URL}bills/invoice/order/${orderId}`);
   return response.json();
 }
 
 export async function fetchProductReviews(productId: number) {
-  const response = await fetch(`${API_BASE_URL}review/product/${productId}`);
+  const response = await apiFetch(`${API_BASE_URL}review/product/${productId}`);
   return response.json();
 }
 
 export async function addReview(payload: { productId: string; userId: string; rating: number; reviewText: string }) {
-  const response = await fetch(`${API_BASE_URL}review/add`, {
+  const response = await apiFetch(`${API_BASE_URL}review/add`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -72,7 +74,7 @@ export async function addReview(payload: { productId: string; userId: string; ra
 }
 
 export async function deleteReview(payload: { id: number; userId: number }) {
-  const response = await fetch(`${API_BASE_URL}review/delete`, {
+  const response = await apiFetch(`${API_BASE_URL}review/delete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

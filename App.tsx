@@ -3,11 +3,11 @@ import { StatusBar, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { AuthProvider } from './src/context/AuthContext';
-import { CartProvider } from './src/context/CartContext';
+import { CartProvider, useCart } from './src/context/CartContext';
 import { WishlistProvider } from './src/context/WishlistContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
-import { AppModalProvider } from './src/components/common';
+import { AppModalProvider, useAppModal } from './src/components/common';
 
 function AppStatusBar() {
   const isDarkMode = useColorScheme() === 'dark';
@@ -21,6 +21,18 @@ function AppStatusBar() {
   );
 }
 
+/** Tells the customer when the server changed their bag (stock limit, minimum quantity, …). */
+function CartSyncNotice() {
+  const { syncNotice, clearSyncNotice } = useCart();
+  const { show } = useAppModal();
+  useEffect(() => {
+    if (!syncNotice) return;
+    show({ type: 'warning', title: 'Bag Updated', message: syncNotice });
+    clearSyncNotice();
+  }, [syncNotice, clearSyncNotice, show]);
+  return null;
+}
+
 function AppShell() {
   useEffect(() => {
     MaterialCommunityIcons.loadFont?.().catch(() => {});
@@ -29,6 +41,7 @@ function AppShell() {
   return (
     <>
       <AppStatusBar />
+      <CartSyncNotice />
       <RootNavigator />
     </>
   );

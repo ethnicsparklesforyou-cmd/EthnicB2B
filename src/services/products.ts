@@ -1,4 +1,5 @@
 import { API_BASE_URL } from './api';
+import { apiFetch } from './http';
 
 export type ProductImage = { id: number; imageUrl: string };
 
@@ -49,7 +50,7 @@ export async function fetchProducts(filters: ProductFilters = {}) {
   const queryParams = new URLSearchParams();
   queryParams.set('isB2b', 'true');
   const url = `${API_BASE_URL}products/fetch?${queryParams.toString()}`;
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ page: 1, limit: 20, isB2b: true, ...filters }),
@@ -65,17 +66,17 @@ export async function fetchProducts(filters: ProductFilters = {}) {
 }
 
 export async function fetchProductById(id: number) {
-  const response = await fetch(`${API_BASE_URL}products/fetch/${id}`);
+  const response = await apiFetch(`${API_BASE_URL}products/fetch/${id}`);
   return response.json();
 }
 
 export async function fetchCategories() {
-  const response = await fetch(`${API_BASE_URL}categories/fetch`);
+  const response = await apiFetch(`${API_BASE_URL}categories/fetch`);
   return response.json();
 }
 
 export async function fetchBanners() {
-  const response = await fetch(`${API_BASE_URL}banners/fetch`);
+  const response = await apiFetch(`${API_BASE_URL}banners/fetch`);
   return response.json();
 }
 
@@ -83,17 +84,17 @@ export async function fetchActiveBanners(store: string = 'Ethnic Sparkles') {
   const url = store
     ? `${API_BASE_URL}banners/fetch-active?store=${encodeURIComponent(store)}`
     : `${API_BASE_URL}banners/fetch-active`;
-  const response = await fetch(url);
+  const response = await apiFetch(url);
   return response.json();
 }
 
 export async function fetchProductReviews(productId: number) {
-  const response = await fetch(`${API_BASE_URL}reviews/fetch/${productId}`);
+  const response = await apiFetch(`${API_BASE_URL}reviews/fetch/${productId}`);
   return response.json();
 }
 
 export async function fetchDeliveryEstimate(fromPin: string, toPin: string, weight: number) {
-  const response = await fetch(
+  const response = await apiFetch(
     `${API_BASE_URL}delivery/estimate?fromPin=${fromPin}&toPin=${toPin}&weight=${weight}`,
   );
   return response.json();
@@ -103,12 +104,12 @@ export async function fetchActiveCoupons(userType?: string) {
   const url = userType
     ? `${API_BASE_URL}coupons/fetch-active?userType=${encodeURIComponent(userType)}`
     : `${API_BASE_URL}coupons/fetch-active`;
-  const response = await fetch(url);
+  const response = await apiFetch(url);
   return response.json();
 }
 
 export async function addReview(payload: { productId: string; userId: string; rating: number; reviewText?: string }) {
-  const response = await fetch(`${API_BASE_URL}reviews/add`, {
+  const response = await apiFetch(`${API_BASE_URL}reviews/add`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -117,7 +118,7 @@ export async function addReview(payload: { productId: string; userId: string; ra
 }
 
 export async function deleteReview(payload: { id: number; userId: number }) {
-  const response = await fetch(`${API_BASE_URL}reviews/delete`, {
+  const response = await apiFetch(`${API_BASE_URL}reviews/delete`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

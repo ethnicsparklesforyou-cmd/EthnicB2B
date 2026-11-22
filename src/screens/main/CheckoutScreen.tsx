@@ -20,7 +20,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { fetchAddresses, createAddress } from '../../services/address';
-import { fetchCartEstimation, applyCoupon, clearServerCart, normalizeCartEstimationResponse, fetchServerCart } from '../../services/cart';
+import { applyCoupon, clearServerCart, normalizeCartEstimationResponse, fetchServerCart } from '../../services/cart';
 import { fetchActiveCoupons } from '../../services/products';
 import { verifyContactCheckout, verifyEmailCheckout, checkoutOrder, cancelPayment, createCodChargeOrder } from '../../services/order';
 import { updateUser as updateUserApi } from '../../services/user';
@@ -30,6 +30,7 @@ import type { MainStackParamList } from '../../navigation/types';
 
 import RazorpayCheckout from 'react-native-razorpay';
 
+import { bx } from '../../theme/brand';
 const { width: W } = Dimensions.get('window');
 const RAZORPAY_KEY = 'rzp_live_SFvkkQiyUi8jlv';
 const B2B_MIN_ORDER = 3000;
@@ -69,7 +70,7 @@ export function CheckoutScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { theme, isDark } = useTheme();
   const { colors, fontFamily, fontSize, spacing, radius } = theme;
-  const { items, updateQty, removeItem, clearCart } = useCart();
+  const { items, updateQty, removeItem, clearCart, syncWithServer, getEstimation } = useCart();
   const { user, token, updateUser } = useAuth();
   const { show } = useAppModal();
 
@@ -114,7 +115,7 @@ export function CheckoutScreen({ navigation }: Props) {
 
   const refreshEstimation = async (pincode?: string) => {
     if (!user?.id) return;
-    const res = await fetchCartEstimation(user.id, pincode).catch(() => null);
+    const res = await getEstimation(pincode).catch(() => null);
     const nextEstimation = normalizeCartEstimationResponse(res);
     if (nextEstimation) setEstimation({ ...nextEstimation, addressFound: Boolean(pincode) });
   };
@@ -567,6 +568,16 @@ export function CheckoutScreen({ navigation }: Props) {
       } catch {}
     }
 
+    // The server charges its own copy of the bag — make sure it matches what the customer sees
+    setPlacing(true);
+    const sync = await syncWithServer().catch(() => ({ inSync: true } as { inSync: boolean; message?: string }));
+    setPlacing(false);
+    if (!sync.inSync) {
+      await loadData();
+      show({ type: 'warning', title: 'Bag Updated', message: sync.message || 'Your bag changed. Please review it before paying.' });
+      return;
+    }
+
     if (paymentMethod === 'cod') {
       await handleCodOrderFlow();
       return;
@@ -623,8 +634,10 @@ export function CheckoutScreen({ navigation }: Props) {
         codChargeRazorpaySignature: paymentResult.razorpay_signature,
       });
 
-      if (checkoutRes?.status === 400 || checkoutRes?.success === false) {
-        throw new Error(checkoutRes?.statusMessage || checkoutRes?.message || 'Failed to complete COD order');
+      if (checkoutRes?.status === 400 || checkoutRes?.status === 500 || checkoutRes?.success === false) {
+        const refunded = Boolean(checkoutRes?.data?.codChargeRefunded);
+        const msg = checkoutRes?.statusMessage || checkoutRes?.message || 'Failed to complete COD order';
+        throw new Error(refunded || /refund/i.test(msg) ? msg : `${msg}. If the COD booking charge was deducted, contact support with your payment ID ${paymentResult.razorpay_payment_id}.`);
       }
 
       await clearServerCart(estimation?.cartId || null).catch(() => {});
@@ -1257,9 +1270,9 @@ export function CheckoutScreen({ navigation }: Props) {
                     style={[
                       styles.couponApplyButton,
                       {
-                        backgroundColor: isDark ? '#2A2242' : '#EDE8F5',
+                        backgroundColor: isDark ? bx('#2A2242') : bx('#EDE8F5'),
                         borderWidth: 1,
-                        borderColor: isDark ? 'rgba(168, 85, 247, 0.25)' : 'rgba(124, 58, 237, 0.15)',
+                        borderColor: isDark ? bx('rgba(168, 85, 247, 0.25)') : bx('rgba(124, 58, 237, 0.15)'),
                       },
                     ]}
                   >
@@ -1497,9 +1510,9 @@ export function CheckoutScreen({ navigation }: Props) {
               style={[
                 styles.bottomCtaBtn,
                 {
-                  backgroundColor: isDark ? '#2A2242' : '#EDE8F5',
+                  backgroundColor: isDark ? bx('#2A2242') : bx('#EDE8F5'),
                   borderWidth: 1,
-                  borderColor: isDark ? 'rgba(168, 85, 247, 0.25)' : 'rgba(124, 58, 237, 0.15)',
+                  borderColor: isDark ? bx('rgba(168, 85, 247, 0.25)') : bx('rgba(124, 58, 237, 0.15)'),
                 }
               ]}
             >
@@ -1527,7 +1540,7 @@ export function CheckoutScreen({ navigation }: Props) {
               style={[
                 styles.bottomCtaBtn,
                 {
-                  shadowColor: '#EC4899',
+                  shadowColor: bx('#EC4899'),
                   shadowOffset: { width: 0, height: 4 },
                   shadowOpacity: 0.35,
                   shadowRadius: 8,

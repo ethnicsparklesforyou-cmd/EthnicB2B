@@ -11,6 +11,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 type Props = {
   navigation: NativeStackNavigationProp<MainStackParamList, 'OrderDetail'>;
   route: RouteProp<MainStackParamList, 'OrderDetail'>;
@@ -422,7 +423,7 @@ export function OrderDetailScreen({ navigation, route }: Props) {
                 styles.downloadBtn,
                 {
                   borderRadius: radius.lg,
-                  shadowColor: '#EC4899',
+                  shadowColor: bx('#EC4899'),
                   shadowOffset: { width: 0, height: 3 },
                   shadowOpacity: 0.28,
                   shadowRadius: 8,

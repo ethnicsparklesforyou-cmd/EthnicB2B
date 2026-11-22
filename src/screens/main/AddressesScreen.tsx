@@ -9,11 +9,12 @@ import { createAddress, deleteAddress, fetchAddresses, fetchStates, updateAddres
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 type Props = { navigation: NativeStackNavigationProp<MainStackParamList, 'Addresses'> };
 
 const ADDR_TYPES: Record<string, { label: string; icon: React.ComponentProps<typeof AppIcon>['name']; color: string }> = {
   '1': { label: 'Home', icon: 'home-outline', color: '#3B82F6' },
-  '2': { label: 'Work', icon: 'office-building-outline', color: '#8B5CF6' },
+  '2': { label: 'Work', icon: 'office-building-outline', color: bx('#8B5CF6') },
   '3': { label: 'Other', icon: 'map-marker-outline', color: '#F59E0B' },
 };
 

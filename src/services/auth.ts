@@ -1,4 +1,5 @@
 import { API_BASE_URL, type ApiResponse } from './api';
+import { apiFetch } from './http';
 
 type User = {
   id: number;
@@ -15,7 +16,7 @@ type AuthPayload = {
 };
 
 async function postJson<T>(path: string, body: Record<string, unknown>) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

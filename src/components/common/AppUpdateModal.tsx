@@ -15,6 +15,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { AppIcon } from './AppIcon';
 import { AppVersionInfo, openAppStore } from '../../services/appUpdate';
 
+import { bx } from '../../theme/brand';
 const logoImg = require('../../assets/LogoNew.png');
 const { width: W } = Dimensions.get('window');
 
@@ -90,8 +91,8 @@ export function AppUpdateModal({
           style={[
             styles.card,
             {
-              backgroundColor: isDark ? '#191224' : '#FFFFFF',
-              borderColor: isDark ? 'rgba(167, 139, 250, 0.25)' : 'rgba(124, 58, 237, 0.15)',
+              backgroundColor: isDark ? bx('#191224') : '#FFFFFF',
+              borderColor: isDark ? bx('rgba(167, 139, 250, 0.25)') : bx('rgba(124, 58, 237, 0.15)'),
               transform: [{ scale }],
               opacity,
             },
@@ -102,20 +103,20 @@ export function AppUpdateModal({
             style={[
               styles.badge,
               {
-                backgroundColor: isDark ? 'rgba(124, 58, 237, 0.18)' : '#F3E8FF',
-                borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : '#DDD6FE',
+                backgroundColor: isDark ? bx('rgba(124, 58, 237, 0.18)') : bx('#F3E8FF'),
+                borderColor: isDark ? bx('rgba(167, 139, 250, 0.35)') : bx('#DDD6FE'),
               },
             ]}
           >
             <AppIcon
               name="cellphone-arrow-down"
               size={13}
-              color={isDark ? '#C4B5FD' : '#7C3AED'}
+              color={isDark ? bx('#C4B5FD') : bx('#7C3AED')}
             />
             <Text
               style={[
                 styles.badgeText,
-                { color: isDark ? '#C4B5FD' : '#7C3AED', fontFamily: fontFamily.sansBold },
+                { color: isDark ? bx('#C4B5FD') : bx('#7C3AED'), fontFamily: fontFamily.sansBold },
               ]}
             >
               NEW UPDATE AVAILABLE
@@ -128,8 +129,8 @@ export function AppUpdateModal({
               style={[
                 styles.logoWrap,
                 {
-                  borderColor: isDark ? 'rgba(167, 139, 250, 0.35)' : 'rgba(124, 58, 237, 0.25)',
-                  backgroundColor: isDark ? '#231535' : '#F6F2FF',
+                  borderColor: isDark ? bx('rgba(167, 139, 250, 0.35)') : bx('rgba(124, 58, 237, 0.25)'),
+                  backgroundColor: isDark ? bx('#231535') : bx('#F6F2FF'),
                 },
               ]}
             >
@@ -180,13 +181,13 @@ export function AppUpdateModal({
               <View
                 style={[
                   styles.highlightIconWrap,
-                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                  { backgroundColor: isDark ? bx('rgba(124, 58, 237, 0.2)') : bx('#EDE9FE') },
                 ]}
               >
                 <AppIcon
                   name="diamond-stone"
                   size={13}
-                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                  color={isDark ? bx('#C4B5FD') : bx('#7C3AED')}
                 />
               </View>
               <Text
@@ -202,13 +203,13 @@ export function AppUpdateModal({
               <View
                 style={[
                   styles.highlightIconWrap,
-                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                  { backgroundColor: isDark ? bx('rgba(124, 58, 237, 0.2)') : bx('#EDE9FE') },
                 ]}
               >
                 <AppIcon
                   name="lightning-bolt"
                   size={13}
-                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                  color={isDark ? bx('#C4B5FD') : bx('#7C3AED')}
                 />
               </View>
               <Text
@@ -224,13 +225,13 @@ export function AppUpdateModal({
               <View
                 style={[
                   styles.highlightIconWrap,
-                  { backgroundColor: isDark ? 'rgba(124, 58, 237, 0.2)' : '#EDE9FE' },
+                  { backgroundColor: isDark ? bx('rgba(124, 58, 237, 0.2)') : bx('#EDE9FE') },
                 ]}
               >
                 <AppIcon
                   name="shield-check-outline"
                   size={13}
-                  color={isDark ? '#C4B5FD' : '#7C3AED'}
+                  color={isDark ? bx('#C4B5FD') : bx('#7C3AED')}
                 />
               </View>
               <Text
@@ -297,7 +298,7 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(5, 3, 10, 0.75)',
+    backgroundColor: bx('rgba(5, 3, 10, 0.75)'),
   },
   card: {
     width: Math.min(W - 40, 370),
@@ -350,12 +351,12 @@ const styles = StyleSheet.create({
   versionPill: {
     position: 'absolute',
     bottom: -6,
-    backgroundColor: '#7C3AED',
+    backgroundColor: bx('#7C3AED'),
     paddingHorizontal: 10,
     paddingVertical: 2,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#A78BFA',
+    borderColor: bx('#A78BFA'),
   },
   versionPillText: {
     color: '#FFFFFF',
@@ -403,12 +404,12 @@ const styles = StyleSheet.create({
   },
   updateButton: {
     width: '100%',
-    backgroundColor: '#7C3AED',
+    backgroundColor: bx('#7C3AED'),
     borderRadius: 14,
     paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#7C3AED',
+    shadowColor: bx('#7C3AED'),
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,
     shadowRadius: 8,

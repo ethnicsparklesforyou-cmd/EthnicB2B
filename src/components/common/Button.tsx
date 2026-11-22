@@ -13,6 +13,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { PURPLE_PINK_GRADIENT } from './AppGradient';
 import { Image } from 'react-native';
 
+import { bx } from '../../theme/brand';
 type Variant = 'primary' | 'outline' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
@@ -66,7 +67,7 @@ export function Button({
             alignSelf: fullWidth ? 'stretch' : 'flex-start',
             overflow: 'hidden',
             position: 'relative',
-            shadowColor: '#EC4899',
+            shadowColor: bx('#EC4899'),
             shadowOffset: { width: 0, height: 4 },
             shadowOpacity: isDisabled ? 0 : 0.28,
             shadowRadius: 10,

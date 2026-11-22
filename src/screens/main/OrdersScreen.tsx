@@ -7,6 +7,7 @@ import { fetchOrders } from '../../services/order';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 type Props = { navigation: NativeStackNavigationProp<MainStackParamList, 'Orders'> };
 
 export function OrdersScreen({ navigation }: Props) {
@@ -141,8 +142,8 @@ export function OrdersScreen({ navigation }: Props) {
                     <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.sansBold, fontSize: fontSize.lg }}>
                       ₹{amount.toLocaleString('en-IN')}
                     </Text>
-                    <View style={[styles.payPill, { backgroundColor: isCOD ? '#FEF3C7' : '#EDE9FE', borderRadius: radius.sm }]}>
-                      <Text style={{ color: isCOD ? '#92400E' : '#5B21B6', fontFamily: fontFamily.sansBold, fontSize: 10 }}>
+                    <View style={[styles.payPill, { backgroundColor: isCOD ? '#FEF3C7' : bx('#EDE9FE'), borderRadius: radius.sm }]}>
+                      <Text style={{ color: isCOD ? '#92400E' : bx('#5B21B6'), fontFamily: fontFamily.sansBold, fontSize: 10 }}>
                         {isCOD ? 'COD' : 'Online'}
                       </Text>
                     </View>

@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon, AppGradient, Screen, useAppModal } from '../../components/common';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { getMinOrderQty } from '../../utils/moq';
 import { useCart } from '../../context/CartContext';
 import { useWishlist } from '../../context/WishlistContext';
 import { fetchProductById, fetchProducts } from '../../services/products';
@@ -29,6 +30,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 const { width: W, height: H } = Dimensions.get('window');
 const HERO_H = Math.round(W * 1.08);
 
@@ -75,6 +77,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
         if (p) {
           setProduct(p);
           if (p.size?.length) setSelectedSize(p.size[0].name);
+          setQuantity(getMinOrderQty(p, user)); // B2B: start at the minimum order quantity (same as web)
         }
       })
       .finally(() => setLoading(false));
@@ -100,11 +103,19 @@ export function ProductDetailScreen({ navigation, route }: Props) {
   const discountPct = 0;
   const isB2bSpecial = rawB2b > 0;
   const savings = 0;
-  const stockQty = typeof product?.stockQuantity === 'number'
-    ? product.stockQuantity
-    : (parseInt(String(product?.stockQuantity || '0'), 10) || 0);
+  // Size-tracked products (rings etc.): the selected size's stock; otherwise the product stock.
+  // The server only sends sizes that are in stock, so sold-out sizes are never offered.
+  const selectedSizeEntry = product?.sizeStockTracked
+    ? (product?.size || []).find((s: any) => String(s.name) === String(selectedSize))
+    : null;
+  const stockQty = selectedSizeEntry
+    ? Number(selectedSizeEntry.stockQuantity) || 0
+    : typeof product?.stockQuantity === 'number'
+      ? product.stockQuantity
+      : (parseInt(String(product?.stockQuantity || '0'), 10) || 0);
   const outOfStock = stockQty <= 0;
 
+  const minQty = getMinOrderQty(product, user);
   const currentInCart = cartItem?.quantity || 0;
   const maxAvailableToAdd = Math.max(0, stockQty - currentInCart);
   const isMaxInCart = stockQty > 0 && currentInCart >= stockQty;
@@ -133,7 +144,12 @@ export function ProductDetailScreen({ navigation, route }: Props) {
       show({ type: 'warning', title: 'Limit Reached', message: 'Maximum available stock is already added in your bag.' });
       return false;
     }
-    if (quantity > maxAvailableToAdd) {
+    if (currentInCart === 0 && minQty > stockQty) {
+      show({ type: 'warning', title: 'Not Enough Stock', message: `Minimum order is ${minQty} units, but only ${stockQty} are available.` });
+      return false;
+    }
+    const addQty = currentInCart === 0 ? Math.max(quantity, minQty) : quantity;
+    if (addQty > maxAvailableToAdd) {
       show({ type: 'warning', title: 'Limit Reached', message: 'Cannot add more than available stock limit.' });
       return false;
     }
@@ -144,7 +160,8 @@ export function ProductDetailScreen({ navigation, route }: Props) {
       productId: product.id,
       name: product.name,
       price: finalPrice,
-      quantity,
+      quantity: addQty,
+      minQuantity: minQty,
       image: imageUrl || undefined,
       size: selectedSize || null,
       stockQuantity: stockQty,
@@ -166,13 +183,13 @@ export function ProductDetailScreen({ navigation, route }: Props) {
 
   const handleDecreaseQty = () => {
     if (currentInCart > 0) {
-      if (currentInCart === 1) {
-        removeItem(productId);
+      if (currentInCart <= minQty) {
+        removeItem(productId); // below the minimum order quantity → remove (same as web)
       } else {
         updateQty(productId, currentInCart - 1);
       }
     } else {
-      setQuantity(q => Math.max(1, q - 1));
+      setQuantity(q => Math.max(minQty, q - 1));
     }
   };
 
@@ -182,11 +199,11 @@ export function ProductDetailScreen({ navigation, route }: Props) {
       if (currentInCart > 0) {
         removeItem(productId);
       } else {
-        setQuantity(1);
+        setQuantity(minQty);
       }
       return;
     }
-    const clamped = Math.min(Math.max(1, stockQty), val);
+    const clamped = Math.min(Math.max(minQty, stockQty), Math.max(minQty, val));
     if (currentInCart > 0) {
       updateQty(productId, clamped);
     } else {
@@ -265,7 +282,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
           style={[
             styles.floatingNavBtn,
             {
-              backgroundColor: isDark ? 'rgba(24, 20, 36, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+              backgroundColor: isDark ? bx('rgba(24, 20, 36, 0.82)') : 'rgba(255, 255, 255, 0.88)',
               borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
               borderRadius: radius.full,
             }
@@ -282,7 +299,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
             style={[
               styles.floatingNavBtn,
               {
-                backgroundColor: isDark ? 'rgba(24, 20, 36, 0.82)' : 'rgba(255, 255, 255, 0.88)',
+                backgroundColor: isDark ? bx('rgba(24, 20, 36, 0.82)') : 'rgba(255, 255, 255, 0.88)',
                 borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.08)',
                 borderRadius: radius.full,
               }
@@ -296,7 +313,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 130 }}>
 
         {/* ── Hero Swipable Image Gallery ── */}
-        <View style={[styles.heroContainer, { backgroundColor: isDark ? '#1C1929' : '#F7F4EF', height: HERO_H }]}>
+        <View style={[styles.heroContainer, { backgroundColor: isDark ? bx('#1C1929') : '#F7F4EF', height: HERO_H }]}>
           {images.length > 0 ? (
             <FlatList
               ref={galleryListRef}
@@ -465,6 +482,11 @@ export function ProductDetailScreen({ navigation, route }: Props) {
                   );
                 })}
               </View>
+              {selectedSizeEntry && stockQty > 0 && stockQty <= 5 && (
+                <Text style={{ color: colors.warning, fontFamily: fontFamily.sansMedium, fontSize: 12, marginTop: 8 }}>
+                  Only {stockQty} left in size {selectedSize}
+                </Text>
+              )}
             </View>
           )}
 
@@ -487,9 +509,11 @@ export function ProductDetailScreen({ navigation, route }: Props) {
               <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: 11, marginTop: 2 }}>
                 {outOfStock
                   ? 'Currently out of stock'
-                  : currentInCart > 0
-                    ? 'Update quantity in your bag'
-                    : 'Select required quantity'}
+                  : minQty > 1
+                    ? `Minimum order: ${minQty} units`
+                    : currentInCart > 0
+                      ? 'Update quantity in your bag'
+                      : 'Select required quantity'}
               </Text>
             </View>
 
@@ -616,7 +640,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
           style={[
             styles.bottomBar,
             {
-              backgroundColor: isDark ? '#1C1929' : '#FFFFFF',
+              backgroundColor: isDark ? bx('#1C1929') : '#FFFFFF',
               borderTopColor: colors.border,
               paddingBottom: Math.max(insets.bottom, 14),
             }
@@ -689,7 +713,7 @@ export function ProductDetailScreen({ navigation, route }: Props) {
                   {
                     borderRadius: radius.lg,
                     opacity: (outOfStock || isMaxInCart) ? 0.6 : 1,
-                    shadowColor: '#EC4899',
+                    shadowColor: bx('#EC4899'),
                     shadowOffset: { width: 0, height: 3 },
                     shadowOpacity: 0.35,
                     shadowRadius: 6,
@@ -1087,7 +1111,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#16151E',
   },
   viewerThumbActive: {
-    borderColor: '#EC4899',
+    borderColor: bx('#EC4899'),
     borderWidth: 2,
   },
   viewerThumbImg: {

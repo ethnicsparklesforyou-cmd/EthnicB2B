@@ -9,12 +9,15 @@ import { getFirstImageUrl } from '../utils/imageUtils';
 import type { MainStackParamList } from '../navigation/types';
 import { AppIcon, AppGradient } from './common';
 
+import { bx } from '../theme/brand';
+import { useAuth } from '../context/AuthContext';
+import { getMinOrderQty } from '../utils/moq';
 type Props = { product: any; onPress: () => void };
 
 const PRODUCT_BADGES = [
-  { label: 'BESTSELLER', bg: '#BE123C' },
+  { label: 'BESTSELLER', bg: bx('#BE123C') },
   { label: 'FEATURED', bg: '#D97706' },
-  { label: 'TRENDING', bg: '#7C3AED' },
+  { label: 'TRENDING', bg: bx('#7C3AED') },
 ];
 
 const MEMORY_LOADED_IMAGES = new Set<string>();
@@ -24,6 +27,8 @@ function ProductCardComponent({ product, onPress }: Props) {
   const { colors, fontFamily, fontSize, radius } = theme;
   const { isWishlisted, toggle } = useWishlist();
   const { addItem, updateQty, removeItem, items } = useCart();
+  const { user } = useAuth();
+  const minQty = getMinOrderQty(product, user);
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
 
   const rawB2b = product.b2bPrice ? parseFloat(product.b2bPrice) : 0;
@@ -34,7 +39,12 @@ function ProductCardComponent({ product, onPress }: Props) {
   const basePrice = rawBase > 0 ? rawBase : finalPrice;
   const hasDiscount = false; // Business app shows direct wholesale price only
   const discountPct = 0;
-  const imageUrl = getFirstImageUrl(product);
+  // Card image: backend sends a small WebP copy in `imageUrl` when available.
+  // If it ever fails to load, fall back once to the full-quality original (images[0]).
+  const primaryImageUrl = getFirstImageUrl(product);
+  const originalImageUrl = getFirstImageUrl({ ...product, imageUrl: undefined });
+  const [useOriginalImage, setUseOriginalImage] = useState(false);
+  const imageUrl = useOriginalImage && originalImageUrl ? originalImageUrl : primaryImageUrl;
   const cartItem = items.find(i => String(i.productId) === String(product.id));
   const qtyInCart = cartItem ? cartItem.quantity : 0;
   const wishlisted = isWishlisted(product.id);
@@ -77,13 +87,13 @@ function ProductCardComponent({ product, onPress }: Props) {
 
   const getCustomBadge = (tag: string) => {
     const t = tag.trim().toUpperCase();
-    if (t === 'BESTSELLER' || t === 'BEST SELLER') return { label: 'BESTSELLER', bg: '#BE123C' };
+    if (t === 'BESTSELLER' || t === 'BEST SELLER') return { label: 'BESTSELLER', bg: bx('#BE123C') };
     if (t === 'FEATURED') return { label: 'FEATURED', bg: '#D97706' };
-    if (t === 'TRENDING') return { label: 'TRENDING', bg: '#7C3AED' };
+    if (t === 'TRENDING') return { label: 'TRENDING', bg: bx('#7C3AED') };
     if (t === 'HOT' || t === 'HOT DEAL') return { label: 'HOT', bg: '#DC2626' };
     if (t === 'NEW' || t === 'NEW ARRIVAL') return { label: 'NEW', bg: '#059669' };
     if (t === 'EXCLUSIVE') return { label: 'EXCLUSIVE', bg: '#0D9488' };
-    return { label: t, bg: '#7C3AED' };
+    return { label: t, bg: bx('#7C3AED') };
   };
 
   // Rotating Badge state & animation (every 3 seconds) for products without custom tag
@@ -169,7 +179,12 @@ function ProductCardComponent({ product, onPress }: Props) {
             style={[styles.img, { opacity: fadeImgAnim }]}
             resizeMode="cover"
             onLoad={handleImageLoad}
-            fadeDuration={180}
+            onError={() => {
+              if (!useOriginalImage && originalImageUrl && originalImageUrl !== primaryImageUrl) {
+                setUseOriginalImage(true);
+              }
+            }}
+            fadeDuration={0}
           />
         ) : (
           <View style={[styles.img, { backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }]}>
@@ -226,7 +241,7 @@ function ProductCardComponent({ product, onPress }: Props) {
             <AppIcon
               name={wishlisted ? 'heart' : 'heart-outline'}
               size={18}
-              color={wishlisted ? '#FF4B5C' : (isDark ? '#A1A1AA' : '#71717A')}
+              color={wishlisted ? bx('#FF4B5C') : (isDark ? '#A1A1AA' : '#71717A')}
             />
           </TouchableOpacity>
         </View>
@@ -264,8 +279,8 @@ function ProductCardComponent({ product, onPress }: Props) {
                 <TouchableOpacity
                   onPress={() => {
                     const targetId = cartItem ? cartItem.productId : product.id;
-                    if (qtyInCart <= 1) {
-                      removeItem(targetId);
+                    if (qtyInCart <= minQty) {
+                      removeItem(targetId); // below the minimum order quantity → remove
                     } else {
                       updateQty(targetId, qtyInCart - 1);
                     }
@@ -299,7 +314,12 @@ function ProductCardComponent({ product, onPress }: Props) {
             ) : (
               <TouchableOpacity
                 onPress={() => {
-                  addItem({ productId: product.id, name: product.name, price: finalPrice, quantity: 1, image: imageUrl || undefined });
+                  // Products with sizes (rings etc.): open the product to choose an in-stock size
+                  if (Array.isArray(product.size) && product.size.length > 0) {
+                    onPress();
+                    return;
+                  }
+                  addItem({ productId: product.id, name: product.name, price: finalPrice, quantity: minQty, minQuantity: minQty, image: imageUrl || undefined });
                 }}
                 activeOpacity={0.8}>
                 <AppGradient style={styles.quickAddBtnOuter}>

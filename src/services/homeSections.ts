@@ -1,5 +1,6 @@
 import { API_BASE_URL, ApiResponse } from './api';
 import { Product } from './products';
+import { apiFetch } from './http';
 
 export type SectionMeta = {
   title?: string;
@@ -21,7 +22,7 @@ export type HomeSectionsMap = {
 export async function fetchAllHomeSections(appType: string = 'b2b'): Promise<HomeSectionsMap | null> {
   try {
     const url = `${API_BASE_URL}home-sections/all?appType=${appType}`;
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
     });

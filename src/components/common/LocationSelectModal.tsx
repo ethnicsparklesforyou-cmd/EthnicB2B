@@ -16,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { fetchAddresses, updateAddress } from '../../services/address';
 
+import { bx } from '../../theme/brand';
 export const LOCATION_STORAGE_KEY = '@user_selected_location';
 
 interface LocationSelectModalProps {
@@ -27,7 +28,7 @@ interface LocationSelectModalProps {
 
 const ADDR_TYPES: Record<string, { label: string; icon: React.ComponentProps<typeof AppIcon>['name']; color: string }> = {
   '1': { label: 'Home', icon: 'home-outline', color: '#3B82F6' },
-  '2': { label: 'Work', icon: 'office-building-outline', color: '#8B5CF6' },
+  '2': { label: 'Work', icon: 'office-building-outline', color: bx('#8B5CF6') },
   '3': { label: 'Other', icon: 'map-marker-outline', color: '#F59E0B' },
 };
 

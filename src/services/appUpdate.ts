@@ -1,7 +1,8 @@
 import { Linking, Platform } from 'react-native';
 import { API_BASE_URL } from './api';
+import { apiFetch } from './http';
 
-export const CURRENT_APP_VERSION = '1.0.14';
+export const CURRENT_APP_VERSION = '1.0.15';
 
 export interface AppVersionInfo {
   latestVersion: string;
@@ -16,7 +17,7 @@ export interface AppVersionInfo {
 }
 
 export const DEFAULT_B2B_VERSION_CONFIG: AppVersionInfo = {
-  latestVersion: '1.0.14',
+  latestVersion: '1.0.15',
   minVersion: '1.0.14',
   forceUpdate: false,
   title: 'New Version Available',
@@ -67,12 +68,12 @@ export function isUpdateAvailable(
 /**
  * Fetch latest app version config from backend API.
  */
-export async function fetchAppVersionConfig(): Promise<AppVersionInfo> {
+async function loadAppVersionConfig(): Promise<AppVersionInfo> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 6000);
 
-    const res = await fetch(`${API_BASE_URL}config/app-version?app=b2b`, {
+    const res = await apiFetch(`${API_BASE_URL}config/app-version?app=b2b`, {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
@@ -119,3 +120,9 @@ export async function openAppStore(config: AppVersionInfo = DEFAULT_B2B_VERSION_
   }
 }
 
+// RootNavigator and HomeScreen both need this at startup → one request per app launch.
+let versionConfigPromise: Promise<AppVersionInfo> | null = null;
+export function fetchAppVersionConfig(): Promise<AppVersionInfo> {
+  if (!versionConfigPromise) versionConfigPromise = loadAppVersionConfig();
+  return versionConfigPromise;
+}

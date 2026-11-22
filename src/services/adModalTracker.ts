@@ -1,4 +1,5 @@
 import { API_BASE_URL } from './api';
+import { apiFetch } from './http';
 
 export type AdModalSwipeAction = 'like' | 'unlike' | 'pass';
 
@@ -13,7 +14,7 @@ export async function trackAdModalSwipe(payload: {
       ? `${API_BASE_URL}ad-modal/track`
       : `${API_BASE_URL}/ad-modal/track`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -2,6 +2,7 @@ import { palette } from './colors';
 import { fontFamily, fontSize, fontWeight, letterSpacing } from './typography';
 import { radius, shadow, spacing } from './spacing';
 
+import { bx } from './brand';
 const baseTheme = { spacing, radius, shadow, fontFamily, fontSize, fontWeight, letterSpacing };
 
 export const lightTheme = {
@@ -52,11 +53,11 @@ export const darkTheme = {
     surfaceElevated: palette.darkSurfaceElevated,
     card: palette.darkSurface,
 
-    primary: '#A855F7',                // Electric Amethyst Neon Purple
-    primaryLight: '#C084FC',           // Radiant Lavender Glow
-    primaryDark: '#7E22CE',            // Deep Royal Purple
-    accent: '#F43F5E',                 // Electric Rose Pink highlight
-    rose: '#F43F5E',
+    primary: bx('#A855F7'),                // Electric Amethyst Neon Purple
+    primaryLight: bx('#C084FC'),           // Radiant Lavender Glow
+    primaryDark: bx('#7E22CE'),            // Deep Royal Purple
+    accent: bx('#F43F5E'),                 // Electric Rose Pink highlight
+    rose: bx('#F43F5E'),
     gold: '#FBBF24',                   // 18K Sparkling Gold
     vanilla: palette.darkSurfaceElevated,
     stone: palette.darkBorder,
@@ -64,8 +65,8 @@ export const darkTheme = {
     textPrimary: palette.darkTextPrimary,
     textSecondary: palette.darkTextSecondary,
     textMuted: palette.darkTextMuted,
-    textOnPrimary: '#08070D',
-    textInverse: '#A855F7',
+    textOnPrimary: bx('#08070D'),
+    textInverse: bx('#A855F7'),
 
     border: palette.darkBorder,
     borderLight: palette.darkBorderSoft,

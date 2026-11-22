@@ -8,6 +8,7 @@ import { ProductCard } from '../../components/ProductCard';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 type Props = { navigation: NativeStackNavigationProp<MainStackParamList, 'Wishlist'> };
 
 export function WishlistScreen({ navigation }: Props) {
@@ -72,8 +73,8 @@ export function WishlistScreen({ navigation }: Props) {
         </View>
       ) : count === 0 ? (
         <View style={styles.center}>
-          <View style={[styles.emptyCircle, { backgroundColor: '#FFF1F2', borderColor: '#FECDD3' }]}>
-            <AppIcon name="heart-outline" color="#E11D48" size={34} />
+          <View style={[styles.emptyCircle, { backgroundColor: '#FFF1F2', borderColor: bx('#FECDD3') }]}>
+            <AppIcon name="heart-outline" color={bx('#E11D48')} size={34} />
           </View>
           <Text style={{ color: colors.textPrimary, fontFamily: fontFamily.sansBold, fontSize: fontSize.xl, marginTop: 20 }}>
             Your wishlist is empty
@@ -118,7 +119,7 @@ export function WishlistScreen({ navigation }: Props) {
           )}
           ListHeaderComponent={
             <View style={[styles.listHeader, { backgroundColor: colors.surfaceElevated, borderRadius: radius.lg, marginBottom: 16 }]}>
-              <AppIcon name="heart" color="#E11D48" size={16} />
+              <AppIcon name="heart" color={bx('#E11D48')} size={16} />
               <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: fontSize.sm }}>
                 {count} item{count > 1 ? 's' : ''} saved
               </Text>

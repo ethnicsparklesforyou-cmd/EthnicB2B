@@ -1,4 +1,7 @@
-export const palette = {
+import { brandPalette } from './brand';
+
+// Brand colours follow the theme managed in Admin → Theme & Colors (status colours stay fixed).
+export const palette = brandPalette({
   // Brand core — Royal Amethyst Purple (Light to Dark Gradient Depth), Vibrant Rose Pink & 18K Gold
   primary: '#7C3AED',        // Vibrant Royal Amethyst Purple
   primaryLight: '#C084FC',   // Radiant Soft Orchid (Light Purple/Pink Undertone)
@@ -41,4 +44,4 @@ export const palette = {
   info: '#3B82F6',
 
   overlay: 'rgba(8, 7, 13, 0.75)',
-} as const;
+} as const, ['success', 'error', 'warning', 'info']);

@@ -10,6 +10,7 @@ import { deleteAccount } from '../../services/user';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 
+import { bx } from '../../theme/brand';
 type Props = { navigation: NativeStackNavigationProp<MainStackParamList> };
 
 const MENU = [
@@ -121,7 +122,7 @@ export function AccountScreen({ navigation }: Props) {
           style={[
             styles.heroCard,
             {
-              shadowColor: '#EC4899',
+              shadowColor: bx('#EC4899'),
               shadowOffset: { width: 0, height: 4 },
               shadowOpacity: 0.35,
               shadowRadius: 10,
