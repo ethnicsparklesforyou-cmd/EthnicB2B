@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { AppIcon } from './AppIcon';
+import { AppGradient } from './AppGradient';
 import { useTheme } from '../../context/ThemeContext';
 
 export type ModalType = 'info' | 'success' | 'error' | 'warning' | 'confirm';
@@ -29,170 +30,109 @@ interface AppModalContextValue {
 
 const AppModalContext = createContext<AppModalContextValue | null>(null);
 
-const TYPE_CONFIG: Record<
-  ModalType,
-  {
-    icon: React.ComponentProps<typeof AppIcon>['name'];
-    accent: string;
-    bg: string;
-    border: string;
-    badgeText?: string;
-  }
-> = {
-  info: {
-    icon: 'information',
-    accent: '#0284C7',
-    bg: '#F0F9FF',
-    border: '#BAE6FD',
-  },
-  success: {
-    icon: 'check-decagram',
-    accent: '#059669',
-    bg: '#ECFDF5',
-    border: '#A7F3D0',
-  },
-  error: {
-    icon: 'alert-circle',
-    accent: '#DC2626',
-    bg: '#FEF2F2',
-    border: '#FECACA',
-  },
-  warning: {
-    icon: 'alert',
-    accent: '#D97706',
-    bg: '#FFFBEB',
-    border: '#FDE68A',
-  },
-  confirm: {
-    icon: 'help-circle',
-    accent: '#026670',
-    bg: '#F0FDFA',
-    border: '#99F6E4',
-  },
+type IconName = React.ComponentProps<typeof AppIcon>['name'];
+const RED = '#E11D48';
+
+/** Icon + tint per dialog kind. `brand` = use the theme's primary colour. */
+const TYPE_CONFIG: Record<ModalType, { icon: IconName; tint: string | 'brand' }> = {
+  info: { icon: 'information-outline', tint: 'brand' },
+  success: { icon: 'check-circle-outline', tint: '#059669' },
+  error: { icon: 'close-circle-outline', tint: RED },
+  warning: { icon: 'alert-outline', tint: '#D97706' },
+  confirm: { icon: 'help-circle-outline', tint: 'brand' },
 };
 
 function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) {
   const { theme, isDark } = useTheme();
-  const { colors, fontFamily, fontSize, radius, shadow } = theme;
-  const cfg = TYPE_CONFIG[state.type ?? 'info'];
+  const { colors, fontFamily } = theme;
 
-  const actions: ModalAction[] = state.actions ?? [{ label: 'Got It', onPress: hide, variant: 'primary' }];
+  const actions: ModalAction[] = state.actions ?? [{ label: 'OK', onPress: () => {}, variant: 'primary' }];
+  const hasDanger = actions.some(a => a.variant === 'danger');
+  const base = TYPE_CONFIG[state.type ?? 'info'];
+  // A destructive confirmation reads best with a red trash icon
+  const icon: IconName = hasDanger ? 'trash-can-outline' : base.icon;
+  const tint = hasDanger ? RED : base.tint === 'brand' ? colors.primary : base.tint;
+
+  // Card springs in; backdrop fades (Modal's own fade)
+  const scale = useRef(new Animated.Value(0.92)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!state.visible) return;
+    scale.setValue(0.92);
+    opacity.setValue(0);
+    Animated.parallel([
+      Animated.spring(scale, { toValue: 1, damping: 18, stiffness: 260, mass: 0.8, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 1, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    ]).start();
+  }, [state.visible, scale, opacity]);
+
+  // Close first, then run the action — so an action that opens another dialog isn't closed right away
+  const run = (action: ModalAction) => {
+    hide();
+    action.onPress();
+  };
+
+  // Backdrop tap: run "Cancel" when there is one; a single-button notice just closes (as before).
+  // Android back button always closes.
+  const cancelAction = actions.find(a => a.variant === 'outline' || a.variant === 'secondary');
+  const dismiss = () => (cancelAction ? run(cancelAction) : actions.length === 1 ? hide() : undefined);
+  const onBack = () => (cancelAction ? run(cancelAction) : hide());
+
+  const cardBg = isDark ? '#1C1B22' : '#FFFFFF';
+  const muted = isDark ? '#A1A1AA' : '#6B7280';
 
   return (
-    <Modal visible={state.visible} transparent animationType="fade" onRequestClose={hide}>
-      <Pressable style={styles.backdrop} onPress={actions.length === 1 ? hide : undefined}>
-        <Pressable
-          onPress={() => {}}
-          style={[
-            styles.card,
-            {
-              backgroundColor: isDark ? '#1E293B' : colors.surface,
-              borderRadius: 24,
-              borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)',
-              ...shadow.lg,
-            },
-          ]}
-        >
-          {/* Top subtle decorative strip */}
-          <View style={[styles.topStrip, { backgroundColor: cfg.accent }]} />
-
-          <View style={styles.body}>
-            {/* Elegant Icon Badge with Outer Ring */}
-            <View style={[styles.iconOuterRing, { borderColor: isDark ? cfg.accent + '40' : cfg.border, backgroundColor: isDark ? cfg.accent + '15' : cfg.bg }]}>
-              <View style={[styles.iconInnerCircle, { backgroundColor: isDark ? cfg.accent + '30' : cfg.bg }]}>
-                <AppIcon name={cfg.icon} color={cfg.accent} size={32} />
-              </View>
+    <Modal visible={state.visible} transparent animationType="fade" onRequestClose={onBack} statusBarTranslucent>
+      <Pressable style={styles.backdrop} onPress={dismiss}>
+        <Animated.View style={{ width: '100%', alignItems: 'center', opacity, transform: [{ scale }] }}>
+          <Pressable onPress={() => {}} style={[styles.card, { backgroundColor: cardBg }]}>
+            <View style={[styles.iconCircle, { backgroundColor: tint + (isDark ? '26' : '14') }]}>
+              <AppIcon name={icon} color={tint} size={26} />
             </View>
 
-            {/* Title */}
-            <Text
-              style={[
-                styles.titleText,
-                {
-                  color: colors.textPrimary,
-                  fontFamily: fontFamily.sansBold,
-                  fontSize: fontSize.lg + 1,
-                },
-              ]}
-            >
-              {state.title}
-            </Text>
+            <Text style={[styles.title, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>{state.title}</Text>
+            {!!state.message && (
+              <Text style={[styles.message, { color: muted, fontFamily: fontFamily.sans }]}>{state.message}</Text>
+            )}
 
-            {/* Message Body */}
-            <Text
-              style={[
-                styles.messageText,
-                {
-                  color: isDark ? '#94A3B8' : colors.textSecondary,
-                  fontFamily: fontFamily.sans,
-                  fontSize: fontSize.sm + 0.5,
-                },
-              ]}
-            >
-              {state.message}
-            </Text>
-
-            {/* Action Buttons */}
-            <View style={[styles.actionsRow, actions.length === 1 && styles.actionsSingle]}>
+            <View style={[styles.actions, actions.length > 2 && styles.actionsStacked]}>
               {actions.map((action, i) => {
-                const isPrimary = action.variant === 'primary' || (!action.variant && i === actions.length - 1);
                 const isDanger = action.variant === 'danger';
-                const isOutline = action.variant === 'outline' || action.variant === 'secondary';
-
-                const btnBg = isDanger
-                  ? '#DC2626'
-                  : isPrimary
-                  ? colors.primary
-                  : isDark
-                  ? 'rgba(255,255,255,0.06)'
-                  : '#F1F5F9';
-
-                const btnBorder = isDanger
-                  ? '#DC2626'
-                  : isPrimary
-                  ? colors.primary
-                  : isDark
-                  ? 'rgba(255,255,255,0.15)'
-                  : '#E2E8F0';
-
-                const textCol = isDanger || isPrimary ? '#FFFFFF' : colors.textPrimary;
+                const isSecondary = action.variant === 'outline' || action.variant === 'secondary';
+                const isPrimary = !isDanger && !isSecondary;
+                const flexStyle = actions.length === 2 ? { flex: 1 } : { alignSelf: 'stretch' as const };
+                const label = (
+                  <Text
+                    style={[
+                      styles.btnText,
+                      { fontFamily: fontFamily.sansBold, color: isSecondary ? colors.textPrimary : '#FFFFFF' },
+                    ]}
+                    numberOfLines={1}>
+                    {action.label}
+                  </Text>
+                );
 
                 return (
-                  <TouchableOpacity
-                    key={i}
-                    onPress={() => {
-                      action.onPress();
-                      hide();
-                    }}
-                    activeOpacity={0.82}
-                    style={[
-                      styles.actionBtn,
-                      {
-                        backgroundColor: btnBg,
-                        borderColor: btnBorder,
-                        flex: actions.length > 1 ? 1 : undefined,
-                        minWidth: actions.length === 1 ? '100%' : undefined,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.actionBtnText,
-                        {
-                          color: textCol,
-                          fontFamily: fontFamily.sansBold,
-                          fontSize: fontSize.sm + 0.5,
-                        },
-                      ]}
-                    >
-                      {action.label}
-                    </Text>
+                  <TouchableOpacity key={i} activeOpacity={0.85} onPress={() => run(action)} style={flexStyle}>
+                    {isPrimary ? (
+                      <AppGradient style={styles.btn}>{label}</AppGradient>
+                    ) : (
+                      <View
+                        style={[
+                          styles.btn,
+                          isDanger
+                            ? { backgroundColor: RED }
+                            : { backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : '#F3F4F6' },
+                        ]}>
+                        {label}
+                      </View>
+                    )}
                   </TouchableOpacity>
                 );
               })}
             </View>
-          </View>
-        </Pressable>
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -226,76 +166,65 @@ export function useAppModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.68)',
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: 28,
   },
   card: {
     width: '100%',
     maxWidth: 340,
-    borderWidth: 1,
-    overflow: 'hidden',
+    borderRadius: 22,
+    paddingTop: 26,
+    paddingBottom: 18,
+    paddingHorizontal: 20,
+    alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.25,
-    shadowRadius: 24,
-    elevation: 16,
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.22,
+    shadowRadius: 28,
+    elevation: 18,
   },
-  topStrip: {
-    height: 3.5,
-    width: '100%',
-  },
-  body: {
-    paddingTop: 24,
-    paddingBottom: 22,
-    paddingHorizontal: 22,
-    alignItems: 'center',
-  },
-  iconOuterRing: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    borderWidth: 1.5,
+  iconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  iconInnerCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  titleText: {
+  title: {
+    fontSize: 18,
+    lineHeight: 24,
     textAlign: 'center',
     letterSpacing: -0.2,
-    marginBottom: 8,
   },
-  messageText: {
+  message: {
+    fontSize: 14,
+    lineHeight: 20,
     textAlign: 'center',
-    lineHeight: 21,
-    paddingHorizontal: 6,
-    marginBottom: 22,
+    marginTop: 6,
+    paddingHorizontal: 4,
   },
-  actionsRow: {
+  actions: {
     flexDirection: 'row',
     gap: 10,
     width: '100%',
+    marginTop: 22,
   },
-  actionsSingle: {
-    justifyContent: 'center',
+  actionsStacked: {
+    flexDirection: 'column',
   },
-  actionBtn: {
-    height: 46,
+  btn: {
+    height: 48,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
+    overflow: 'hidden',
   },
-  actionBtnText: {
-    letterSpacing: 0.3,
+  btnText: {
+    fontSize: 15,
+    letterSpacing: 0.2,
   },
 });

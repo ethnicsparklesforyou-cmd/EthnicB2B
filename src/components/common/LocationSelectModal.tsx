@@ -15,6 +15,7 @@ import { AppIcon } from './AppIcon';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { fetchAddresses, updateAddress } from '../../services/address';
+import { formatAddressLocation } from '../AddressLocationFields';
 
 import { bx } from '../../theme/brand';
 export const LOCATION_STORAGE_KEY = '@user_selected_location';
@@ -212,7 +213,7 @@ export function LocationSelectModal({
                             </Text>
                           ) : null}
                           <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: 12, marginTop: 2 }}>
-                            {[item.cityName, item.postal_code].filter(Boolean).join(' — ')}
+                            {formatAddressLocation(item)}
                           </Text>
                         </View>
                       </TouchableOpacity>

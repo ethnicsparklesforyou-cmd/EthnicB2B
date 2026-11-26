@@ -84,7 +84,7 @@ type CartContextValue = {
    * Waits for pending cart changes first, and reuses the same request for the same
    * user + pincode + bag contents (60 s), so screens can call it freely without repeat Shiprocket calls.
    */
-  getEstimation: (pincode?: string) => Promise<any>;
+  getEstimation: (pincode?: string, countryCode?: string) => Promise<any>;
 };
 
 const ESTIMATION_TTL_MS = 60000;
@@ -407,7 +407,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const estimationCacheRef = useRef<Map<string, { at: number; promise: Promise<any> }>>(new Map());
-  const getEstimation = useCallback(async (pincode?: string) => {
+  const getEstimation = useCallback(async (pincode?: string, countryCode?: string) => {
     const userId = userIdRef.current;
     if (!userId) return null;
     await queueRef.current; // estimate the bag the server actually has
@@ -415,11 +415,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       .map(i => `${i.productId}:${i.quantity}`)
       .sort()
       .join(',');
-    const key = `${userId}|${pincode || ''}|${bagKey}`;
+    const key = `${userId}|${pincode || ''}|${countryCode || ''}|${bagKey}`;
     const cache = estimationCacheRef.current;
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < ESTIMATION_TTL_MS) return hit.promise;
-    const promise = fetchCartEstimation(userId, pincode).catch(err => {
+    const promise = fetchCartEstimation(userId, pincode, countryCode).catch(err => {
       cache.delete(key);
       throw err;
     });

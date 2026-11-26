@@ -20,6 +20,16 @@ import { useTheme } from '../../context/ThemeContext';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { fetchAddresses, createAddress } from '../../services/address';
+import { getPreferredAddressId, pickPreferredAddress, setPreferredAddress } from '../../utils/preferredAddress';
+import {
+  AddressLocationFields,
+  EMPTY_LOCATION,
+  formatAddressLocation,
+  isInternationalAddress,
+  locationPayload,
+  validateLocation,
+  type AddressLocation,
+} from '../../components/AddressLocationFields';
 import { applyCoupon, clearServerCart, normalizeCartEstimationResponse, fetchServerCart } from '../../services/cart';
 import { fetchActiveCoupons } from '../../services/products';
 import { verifyContactCheckout, verifyEmailCheckout, checkoutOrder, cancelPayment, createCodChargeOrder } from '../../services/order';
@@ -37,7 +47,14 @@ const B2B_MIN_ORDER = 3000;
 const GIFTING_CHARGE = 50;
 
 type Props = { navigation: NativeStackNavigationProp<MainStackParamList, 'Checkout'> };
-type Address = { id: number; line1: string; line2?: string; cityName: string; postal_code: string; AddType?: string; Addtype?: number; isDefault?: boolean };
+type Address = {
+  id: number; line1: string; line2?: string; cityName: string; postal_code: string; AddType?: string; Addtype?: number; isDefault?: boolean;
+  countryCode?: string; countryName?: string; stateName?: string; isInternational?: boolean;
+};
+
+/** Fixed retail shipping outside India (up to 1 kg) — the server sends the same values in the estimation. */
+const INTERNATIONAL_SHIPPING_FALLBACK = 3250;
+const INTERNATIONAL_SHIPPING_NOTE_FALLBACK = 'Final Shipping charges will be confirmed before shipping on basis of weight';
 
 function getPostalCode(addr: any) {
   return String(
@@ -101,21 +118,21 @@ export function CheckoutScreen({ navigation }: Props) {
   const [savingName, setSavingName] = useState(false);
   const [nameSavedSuccess, setNameSavedSuccess] = useState(false);
 
-  const [form, setForm] = useState<{ recipientName: string; line1: string; line2: string; cityName: string; postal_code: string; Addtype: string }>({
+  const [form, setForm] = useState<{ recipientName: string; line1: string; line2: string; Addtype: string }>({
     recipientName: user?.name && user.name.trim() !== 'Customer' ? user.name.trim() : '',
     line1: '',
     line2: '',
-    cityName: '',
-    postal_code: '',
     Addtype: '1',
   });
+  // PIN / postal code first → country, state and city filled automatically (any country)
+  const [location, setLocation] = useState<AddressLocation>(EMPTY_LOCATION);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const getGiftKey = (item: any) => String(item.cartItemId ?? item.id ?? item.productId);
 
-  const refreshEstimation = async (pincode?: string) => {
+  const refreshEstimation = async (pincode?: string, countryCode?: string) => {
     if (!user?.id) return;
-    const res = await getEstimation(pincode).catch(() => null);
+    const res = await getEstimation(pincode, pincode ? countryCode : undefined).catch(() => null);
     const nextEstimation = normalizeCartEstimationResponse(res);
     if (nextEstimation) setEstimation({ ...nextEstimation, addressFound: Boolean(pincode) });
   };
@@ -141,7 +158,7 @@ export function CheckoutScreen({ navigation }: Props) {
     if (!user?.id || items.length === 0) return;
     const pin = selectedAddress ? getPostalCode(selectedAddress) : undefined;
     const timer = setTimeout(() => {
-      void refreshEstimation(pin);
+      void refreshEstimation(pin, selectedAddress?.countryCode);
     }, 250);
     return () => clearTimeout(timer);
   }, [user?.id, items.length, selectedAddress?.id]);
@@ -180,6 +197,9 @@ export function CheckoutScreen({ navigation }: Props) {
           weight: it.weight ?? it.product?.weight ?? '',
           purity: it.purity ?? it.product?.purity ?? '',
           minQuantity: Number(it.minQuantity ?? it.product?.minQuantity ?? 1),
+          // Live, size-aware stock from the server
+          isOutOfStock: Boolean(it.isOutOfStock),
+          availableQuantity: it.availableQuantity ?? null,
         }));
         setServerItems(normalized);
       }
@@ -188,10 +208,11 @@ export function CheckoutScreen({ navigation }: Props) {
         const list = unwrapList<Address>(addrRes.value);
         setAddresses(list);
         if (list.length > 0) {
-          const def = list.find((a: any) => a.isDefault) || list[0];
+          // Start with the address picked on Home (location selector), else the first one
+          const def = pickPreferredAddress(list, await getPreferredAddressId()) || list[0];
           setSelectedAddress(def);
           const pin = getPostalCode(def);
-          if (pin) await refreshEstimation(pin);
+          if (pin) await refreshEstimation(pin, def?.countryCode);
         }
       }
     } catch {
@@ -203,18 +224,17 @@ export function CheckoutScreen({ navigation }: Props) {
 
   const handleAddressSelect = (addr: Address) => {
     setSelectedAddress(addr);
+    void setPreferredAddress(addr); // Home + Cart follow the address chosen here
     setShowSelectModal(false);
     const pin = getPostalCode(addr);
-    if (pin) void refreshEstimation(pin);
+    if (pin) void refreshEstimation(pin, addr?.countryCode);
   };
 
   const validateAddressForm = () => {
     const errs: Record<string, string> = {};
     if (!form.recipientName.trim()) errs.recipientName = 'Recipient name is required';
     if (!form.line1.trim()) errs.line1 = 'Address line 1 is required';
-    if (!form.cityName.trim()) errs.cityName = 'City is required';
-    if (!form.postal_code.trim()) errs.postal_code = 'PIN code is required';
-    else if (!/^\d{6}$/.test(form.postal_code.trim())) errs.postal_code = 'Enter a valid 6-digit PIN';
+    Object.assign(errs, validateLocation(location));
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -256,10 +276,7 @@ export function CheckoutScreen({ navigation }: Props) {
         userId: user!.id,
         line1: form.line1.trim(),
         line2: form.line2.trim(),
-        cityName: form.cityName.trim(),
-        postal_code: form.postal_code.trim(),
-        stateId: 1,
-        countryId: 1,
+        ...locationPayload(location),
         Addtype: Number(form.Addtype || 1),
         createdBy: user!.id,
         updatedBy: user!.id,
@@ -273,33 +290,39 @@ export function CheckoutScreen({ navigation }: Props) {
 
       if (list && list.length > 0) {
         setAddresses(list);
-        const newest = list[list.length - 1];
+        const createdId = Number(createRes?.data?.id ?? createRes?.data?.data?.id ?? 0);
+        const newest = list.find(a => Number(a.id) === createdId)
+          || list.reduce((best, a) => (Number(a.id) > Number(best.id) ? a : best), list[0]);
         setSelectedAddress(newest);
+        void setPreferredAddress(newest);
         setShowAddModal(false);
         setForm({
           recipientName: recipientName || profileName || '',
           line1: '',
           line2: '',
-          cityName: '',
-          postal_code: '',
           Addtype: '1',
         });
+        setLocation(EMPTY_LOCATION);
         const pin = getPostalCode(newest);
-        if (pin) await refreshEstimation(pin);
+        if (pin) await refreshEstimation(pin, newest?.countryCode);
       } else {
         const createdAddr: Address = {
           id: createRes?.data?.id ?? createRes?.data?.data?.id ?? Date.now(),
           line1: form.line1.trim(),
           line2: form.line2.trim(),
-          cityName: form.cityName.trim(),
-          postal_code: form.postal_code.trim(),
+          cityName: location.cityName.trim(),
+          postal_code: location.postal_code.trim(),
+          countryCode: location.countryCode,
+          countryName: location.countryName,
+          stateName: location.stateName,
+          isInternational: !!location.countryCode && location.countryCode !== 'IN',
           AddType: form.Addtype === '2' ? 'Work' : form.Addtype === '3' ? 'Other' : 'Home',
         };
         setAddresses([createdAddr]);
         setSelectedAddress(createdAddr);
         setShowAddModal(false);
         const pin = getPostalCode(createdAddr);
-        if (pin) await refreshEstimation(pin);
+        if (pin) await refreshEstimation(pin, createdAddr?.countryCode);
       }
     } catch (e: any) {
       show({ type: 'error', title: 'Save Failed', message: e?.message || 'Failed to save address. Please try again.' });
@@ -335,9 +358,14 @@ export function CheckoutScreen({ navigation }: Props) {
         image: item.image || serverItem?.image,
         description: item.description || serverItem?.description,
         minQuantity: serverItem?.minQuantity ?? item.minQuantity,
+        isOutOfStock: Boolean(serverItem?.isOutOfStock),
+        availableQuantity: serverItem?.availableQuantity ?? null,
       };
     });
   }, [items, serverItemMap]);
+  // Out-of-stock items stay visible (marked) but are not ordered or charged — the server skips them too
+  const orderableItems = useMemo(() => displayItems.filter(item => !item.isOutOfStock), [displayItems]);
+  const outOfStockCount = displayItems.length - orderableItems.length;
 
   const getEffectiveUnitPrice = (item: any) => {
     const isB2bProduct = item?.isB2b || item?.isBoth;
@@ -352,8 +380,8 @@ export function CheckoutScreen({ navigation }: Props) {
     return Number(item?.basePrice || item?.price || 0);
   };
 
-  const totalItemCount = useMemo(() => displayItems.reduce((sum, item) => sum + item.quantity, 0), [displayItems]);
-  const subtotal = useMemo(() => displayItems.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * item.quantity, 0), [displayItems]);
+  const totalItemCount = useMemo(() => orderableItems.reduce((sum, item) => sum + item.quantity, 0), [orderableItems]);
+  const subtotal = useMemo(() => orderableItems.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * item.quantity, 0), [orderableItems]);
   const originalSubtotal = useMemo(() => displayItems.reduce((sum, item) => sum + getOriginalUnitPrice(item) * item.quantity, 0), [displayItems]);
 
   useEffect(() => {
@@ -369,12 +397,23 @@ export function CheckoutScreen({ navigation }: Props) {
 
   const gstRate = estimation?.gstRate ?? 3;
   const gstAmount = Number(((subtotal * gstRate) / 100).toFixed(2));
+  // Outside India (retail and B2B): fixed international charge from the server. India keeps the current logic.
+  const isInternationalDelivery = isInternationalAddress(selectedAddress); // retail and B2B
   const shipping = selectedAddress
-    ? (estimation?.shippingCharge ?? estimation?.deliveryEstimate?.freight_charge ?? (isB2bUser ? 0 : (subtotal > 999 ? 0 : 80)))
+    ? (isInternationalDelivery
+        ? Number(estimation?.isInternational ? estimation?.shippingCharge : INTERNATIONAL_SHIPPING_FALLBACK) || INTERNATIONAL_SHIPPING_FALLBACK
+        : (estimation?.shippingCharge ?? estimation?.deliveryEstimate?.freight_charge ?? (isB2bUser ? 0 : (subtotal > 999 ? 0 : 80))))
     : 0;
+  const internationalShippingNote = estimation?.internationalShippingNote || INTERNATIONAL_SHIPPING_NOTE_FALLBACK;
+  // Cash on Delivery is not offered outside India
+  useEffect(() => {
+    if (isInternationalDelivery && paymentMethod === 'cod') setPaymentMethod('online');
+  }, [isInternationalDelivery, paymentMethod]);
   const shippingPartner = estimation?.shippingPartner ?? estimation?.deliveryEstimate?.courier_name ?? null;
   const codCharge = paymentMethod === 'cod' ? (estimation?.codCharges ?? 75) : 0;
-  const giftingTotal = giftingItemKeys.length * GIFTING_CHARGE;
+  // Gift wrap is charged only for items that are actually ordered
+  const orderableGiftCount = giftingItemKeys.filter(k => orderableItems.some(i => getGiftKey(i) === k)).length;
+  const giftingTotal = orderableGiftCount * GIFTING_CHARGE;
   const effectiveDiscount = couponApplied ? Number(discount || 0) : 0;
   const finalAmount = Math.max(0, Number((subtotal + gstAmount + shipping + codCharge + giftingTotal - effectiveDiscount).toFixed(2)));
 
@@ -420,7 +459,7 @@ export function CheckoutScreen({ navigation }: Props) {
     updateQty(pId, newQty);
     if (selectedAddress) {
       const pin = getPostalCode(selectedAddress);
-      if (pin) void refreshEstimation(pin);
+      if (pin) void refreshEstimation(pin, selectedAddress?.countryCode);
     }
   }, [displayItems.length, isB2bUser, navigation, removeItem, selectedAddress, show, updateQty]);
 
@@ -472,7 +511,7 @@ export function CheckoutScreen({ navigation }: Props) {
               navigation.goBack();
             } else if (selectedAddress) {
               const pin = getPostalCode(selectedAddress);
-              if (pin) void refreshEstimation(pin);
+              if (pin) void refreshEstimation(pin, selectedAddress?.countryCode);
             }
           },
         },
@@ -553,6 +592,10 @@ export function CheckoutScreen({ navigation }: Props) {
     }
     if (needsName) {
       show({ type: 'warning', title: 'Name Required', message: 'Please enter your full name for order delivery.' });
+      return;
+    }
+    if (orderableItems.length === 0) {
+      show({ type: 'warning', title: 'Out of Stock', message: 'All items in your bag are out of stock. Please remove them to continue.' });
       return;
     }
     if (isB2bBelowMinOrder) {
@@ -925,7 +968,7 @@ export function CheckoutScreen({ navigation }: Props) {
                 {selectedAddress.line1}{selectedAddress.line2 ? `, ${selectedAddress.line2}` : ''}
               </Text>
               <Text style={[styles.addressCityPinText, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>
-                {selectedAddress.cityName} - {selectedAddress.postal_code}
+                {formatAddressLocation(selectedAddress)}
               </Text>
 
               <View style={[styles.deliveryPromiseRow, { borderTopColor: colors.border }]}>
@@ -1013,6 +1056,9 @@ export function CheckoutScreen({ navigation }: Props) {
             const originalPrice = getOriginalUnitPrice(item);
             const hasDiscount = false; // Direct price only for business users
             const imageUrl = item.image ? { uri: item.image } : null;
+            const itemOutOfStock = Boolean(item.isOutOfStock);
+            const stockLimit = item.availableQuantity === null || item.availableQuantity === undefined ? null : Number(item.availableQuantity);
+            const itemExceedsStock = !itemOutOfStock && stockLimit !== null && item.quantity > stockLimit;
 
             return (
               <View
@@ -1022,6 +1068,7 @@ export function CheckoutScreen({ navigation }: Props) {
                   {
                     borderBottomColor: colors.border,
                     borderBottomWidth: index < displayItems.length - 1 ? 1 : 0,
+                    opacity: itemOutOfStock ? 0.55 : 1,
                   }
                 ]}
               >
@@ -1058,6 +1105,16 @@ export function CheckoutScreen({ navigation }: Props) {
                       </View>
                     </TouchableOpacity>
                   </View>
+
+                  {itemOutOfStock ? (
+                    <Text style={{ color: '#DC2626', fontFamily: fontFamily.sansBold, fontSize: 11, marginTop: 2 }}>
+                      Out of stock — not included in this order
+                    </Text>
+                  ) : itemExceedsStock ? (
+                    <Text style={{ color: '#DC2626', fontFamily: fontFamily.sansMedium, fontSize: 11, marginTop: 2 }}>
+                      Only {stockLimit} left — please reduce the quantity
+                    </Text>
+                  ) : null}
 
                   <View style={styles.itemMetaTagsRow}>
                     <View style={[styles.checkoutQtyStepper, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
@@ -1168,7 +1225,7 @@ export function CheckoutScreen({ navigation }: Props) {
             </View>
           </TouchableOpacity>
 
-          {!isB2bUser && estimation?.deliveryEstimate?.cod_available !== false && (
+          {!isB2bUser && !isInternationalDelivery && estimation?.deliveryEstimate?.cod_available !== false && (
             <TouchableOpacity
               onPress={() => setPaymentMethod('cod')}
               activeOpacity={0.88}
@@ -1399,11 +1456,22 @@ export function CheckoutScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.billDetailRow}>
-            <Text style={[styles.billDetailLabel, { color: colors.textMuted, fontFamily: fontFamily.sansMedium }]}>Delivery Fee</Text>
+            <Text style={[styles.billDetailLabel, { color: colors.textMuted, fontFamily: fontFamily.sansMedium }]}>
+              {isInternationalDelivery ? 'International Shipping (up to 1 kg)' : 'Delivery Fee'}
+            </Text>
             <Text style={[styles.billDetailValue, { color: selectedAddress ? (shipping === 0 ? '#10B981' : colors.textPrimary) : colors.textMuted, fontFamily: fontFamily.sansBold }]}>
               {selectedAddress ? (shipping === 0 ? 'FREE' : `₹${shipping.toLocaleString('en-IN')}`) : 'Add address'}
             </Text>
           </View>
+
+          {isInternationalDelivery && (
+            <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, marginVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <AppIcon name="earth" size={15} color="#2563EB" />
+              <Text style={{ color: '#1E40AF', fontFamily: fontFamily.sansMedium, fontSize: 11.5, flex: 1 }}>
+                {internationalShippingNote}
+              </Text>
+            </View>
+          )}
 
           {giftingTotal > 0 && (
             <View style={styles.billDetailRow}>
@@ -1656,7 +1724,7 @@ export function CheckoutScreen({ navigation }: Props) {
                           {addr.line1}{addr.line2 ? `, ${addr.line2}` : ''}
                         </Text>
                         <Text style={[styles.selectCardCityPin, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>
-                          {addr.cityName} - {addr.postal_code}
+                          {formatAddressLocation(addr)}
                         </Text>
                       </View>
 
@@ -1769,6 +1837,20 @@ export function CheckoutScreen({ navigation }: Props) {
                 {formErrors.recipientName && <Text style={styles.inputError}>{formErrors.recipientName}</Text>}
               </View>
 
+              {/* PIN / postal code first → country, state, city auto-filled */}
+              <AddressLocationFields
+                value={location}
+                onChange={patch => {
+                  setLocation(prev => ({ ...prev, ...patch }));
+                  setFormErrors(prev => {
+                    const next = { ...prev };
+                    Object.keys(patch).forEach(k => delete next[k]);
+                    return next;
+                  });
+                }}
+                errors={formErrors}
+              />
+
               <View style={styles.inputGroup}>
                 <Text style={[styles.inputLabel, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>Flat, House No., Building, Street *</Text>
                 <TextInput
@@ -1792,33 +1874,6 @@ export function CheckoutScreen({ navigation }: Props) {
                 />
               </View>
 
-              <View style={styles.twoColRow}>
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={[styles.inputLabel, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>City *</Text>
-                  <TextInput
-                    value={form.cityName}
-                    onChangeText={v => setForm(p => ({ ...p, cityName: v }))}
-                    placeholder="City"
-                    placeholderTextColor={colors.placeholder}
-                    style={[styles.textInput, { backgroundColor: colors.surfaceElevated, borderColor: formErrors.cityName ? '#EF4444' : colors.border, color: colors.textPrimary, fontFamily: fontFamily.sansMedium }]}
-                  />
-                  {formErrors.cityName && <Text style={styles.inputError}>{formErrors.cityName}</Text>}
-                </View>
-
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={[styles.inputLabel, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>PIN Code *</Text>
-                  <TextInput
-                    value={form.postal_code}
-                    onChangeText={v => setForm(p => ({ ...p, postal_code: v }))}
-                    placeholder="6-digit PIN"
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    style={[styles.textInput, { backgroundColor: colors.surfaceElevated, borderColor: formErrors.postal_code ? '#EF4444' : colors.border, color: colors.textPrimary, fontFamily: fontFamily.sansMedium }]}
-                  />
-                  {formErrors.postal_code && <Text style={styles.inputError}>{formErrors.postal_code}</Text>}
-                </View>
-              </View>
 
               <TouchableOpacity
                 onPress={handleSaveAddress}

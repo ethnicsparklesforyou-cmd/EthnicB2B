@@ -46,11 +46,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppIcon, AppGradient, LocationSelectModal, AppUpdateModal } from '../../components/common';
 import { LOCATION_STORAGE_KEY } from '../../components/common/LocationSelectModal';
 import { useFocusEffect } from '@react-navigation/native';
+import { useKeepScrollPosition } from '../../utils/useKeepScrollPosition';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { TabParamList } from '../../navigation/types';
 
 import { bx } from '../../theme/brand';
+/** Last loaded home screen data — shown instantly on the next launch, then refreshed. */
+const HOME_CACHE_KEY = '@home_screen_cache_v1';
+
 const { width: W } = Dimensions.get('window');
 const BANNER_H = Math.round(W * 0.52);
 const CAT_SIZE = 72;
@@ -1227,6 +1231,8 @@ export function HomeScreen({ navigation }: Props) {
   );
 
   const scrollY = useRef(new Animated.Value(0)).current;
+  // Back from product detail / cart → stay where the customer was on the page
+  const keepScroll = useKeepScrollPosition();
   const bgInterpolate = scrollY.interpolate({
     inputRange: [0, 800, 1600],
     outputRange: [colors.background, isDark ? bx('#120E1F') : bx('#F5F0FF'), isDark ? bx('#181228') : '#EAF4EC'],
@@ -1243,15 +1249,10 @@ export function HomeScreen({ navigation }: Props) {
   const loadingMoreRef = useRef(false);
   const bannerWidth = W - spacing[4] * 2;
 
-  const loadInitial = useCallback(async () => {
-    try {
-      const [banRes, catRes, prodsRes, sectionsRes, promoRes] = await Promise.allSettled([
-        fetchActiveBanners('Ethnic Sparkles'),
-        fetchCategories(),
-        fetchProducts({ page: 1, limit: 32, sortBy: 'createAt', sortOrder: 'DESC' }),
-        fetchAllHomeSections('b2b'),
-        fetchActivePromoTicker('b2b'),
-      ]);
+  // Paints the home screen from API results — fresh ones, or the copy saved from the last visit
+  const applyHomeData = useCallback((settled: any[]) => {
+    {
+      const [banRes, catRes, prodsRes, sectionsRes, promoRes] = settled;
       if (banRes.status === 'fulfilled') setBanners(unwrapArray(banRes.value));
       if (catRes.status === 'fulfilled') setCategories(unwrapArray(catRes.value));
       if (promoRes.status === 'fulfilled' && Array.isArray(promoRes.value) && promoRes.value.length > 0) {
@@ -1315,11 +1316,41 @@ export function HomeScreen({ navigation }: Props) {
         setFeatured(ft.length > 0 ? ft : uniqueProds);
         setFeatPage(2);
       }
+    }
+  }, []);
+
+  const homeCacheTriedRef = useRef(false);
+  const loadInitial = useCallback(async () => {
+    // Instant first paint (no spinner): show what the customer saw last time, then refresh in the background
+    if (!homeCacheTriedRef.current) {
+      homeCacheTriedRef.current = true;
+      try {
+        const raw = await AsyncStorage.getItem(HOME_CACHE_KEY);
+        if (raw) {
+          applyHomeData(JSON.parse(raw));
+          setLoading(false);
+        }
+      } catch {}
+    }
+    try {
+      const settled = await Promise.allSettled([
+        fetchActiveBanners('Ethnic Sparkles'),
+        fetchCategories(),
+        fetchProducts({ page: 1, limit: 32, sortBy: 'createAt', sortOrder: 'DESC' }),
+        fetchAllHomeSections('b2b'),
+        fetchActivePromoTicker('b2b'),
+      ]);
+      applyHomeData(settled);
+      // Save for the next launch (only when products loaded, and small enough for storage)
+      if (settled[2]?.status === 'fulfilled') {
+        const json = JSON.stringify(settled);
+        if (json.length < 1500000) AsyncStorage.setItem(HOME_CACHE_KEY, json).catch(() => {});
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [applyHomeData]);
 
   // Check if app update is required or available for user
   useEffect(() => {
@@ -1722,6 +1753,8 @@ export function HomeScreen({ navigation }: Props) {
       </Animated.View>
 
       <Animated.FlatList
+        ref={keepScroll.ref}
+        onScrollBeginDrag={keepScroll.onScrollBeginDrag}
         data={mixedData}
 
         ListHeaderComponent={
@@ -1961,7 +1994,7 @@ export function HomeScreen({ navigation }: Props) {
         keyExtractor={(item) => item.id}
         onEndReached={loadMoreFeatured}
         onEndReachedThreshold={0.5}
-        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false })}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: false, listener: keepScroll.onScroll })}
         scrollEventThrottle={16}
         renderItem={({ item }) => {
           if (item.type === 'product-row') {

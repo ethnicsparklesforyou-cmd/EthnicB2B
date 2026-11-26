@@ -35,3 +35,22 @@ export async function deleteAddress(addressId: number) {
   });
   return response.json();
 }
+
+/** All countries `{ code, name, id }` (India first). */
+export async function fetchCountries() {
+  const response = await apiFetch(`${API_BASE_URL}addresses/countries`);
+  return response.json();
+}
+
+/** States of a country by ISO code (empty when the country has none on record). */
+export async function fetchStatesByCountry(countryCode: string) {
+  const response = await apiFetch(`${API_BASE_URL}addresses/states?countryCode=${encodeURIComponent(countryCode)}`);
+  return response.json();
+}
+
+/** PIN / postal code → `{ matches: [{ countryCode, countryName, stateId, stateName, city }] }`, best match first. */
+export async function lookupPostalCode(code: string, countryCode?: string) {
+  const qs = `code=${encodeURIComponent(code)}${countryCode ? `&country=${encodeURIComponent(countryCode)}` : ''}`;
+  const response = await apiFetch(`${API_BASE_URL}addresses/lookup-postal?${qs}`);
+  return response.json();
+}

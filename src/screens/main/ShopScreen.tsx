@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { AppIcon, AppGradient, PageHeader, Screen } from '../../components/common';
 import { ProductCard } from '../../components/ProductCard';
+import { useKeepScrollPosition } from '../../utils/useKeepScrollPosition';
 import { useTheme } from '../../context/ThemeContext';
 import { fetchCategories, fetchProducts } from '../../services/products';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -214,6 +215,8 @@ export function ShopScreen({ navigation, route }: Props) {
   const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isLoadingMoreRef = useRef(false);
   const routeSearch = params?.search?.trim() || '';
+  // Back from product detail / cart → stay where the customer was in the list
+  const keepScroll = useKeepScrollPosition();
 
   const cancelSearchDebounce = useCallback(() => {
     if (searchTimeout.current) {
@@ -275,6 +278,7 @@ export function ShopScreen({ navigation, route }: Props) {
   // Sync route params when navigation occurs
   useEffect(() => {
     cancelSearchDebounce();
+    keepScroll.reset(); // opened with a new search / category → start from the top
     setSearch(routeSearch);
     const initialCat = params?.categoryId || null;
     setSelectedCatId(initialCat);
@@ -511,6 +515,10 @@ export function ShopScreen({ navigation, route }: Props) {
       ) : (
         <View style={{ flex: 1, opacity: loading && products.length > 0 ? 0.75 : 1 }}>
           <FlatList
+            ref={keepScroll.ref}
+            onScroll={keepScroll.onScroll}
+            onScrollBeginDrag={keepScroll.onScrollBeginDrag}
+            scrollEventThrottle={16}
             data={products}
             numColumns={2}
             keyExtractor={productKeyExtractor}

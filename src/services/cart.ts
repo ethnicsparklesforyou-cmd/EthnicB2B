@@ -29,9 +29,11 @@ export async function fetchServerCart(userId: number) {
   return response.json();
 }
 
-export async function fetchCartEstimation(userId: number, pincode?: string) {
+export async function fetchCartEstimation(userId: number, pincode?: string, countryCode?: string) {
+  // delivery_country (ISO code) → fixed international shipping outside India; omitted = India
+  const country = pincode && countryCode ? `&delivery_country=${encodeURIComponent(countryCode)}` : '';
   const url = pincode
-    ? `${API_BASE_URL}cart/estimation/${userId}?delivery_pincode=${encodeURIComponent(pincode)}${pricingQuery('&')}`
+    ? `${API_BASE_URL}cart/estimation/${userId}?delivery_pincode=${encodeURIComponent(pincode)}${country}${pricingQuery('&')}`
     : `${API_BASE_URL}cart/estimation/${userId}${pricingQuery('?')}`;
   const response = await apiFetch(url);
   return response.json();

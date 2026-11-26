@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,6 +16,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { useCart } from '../../context/CartContext';
 import { useAuth } from '../../context/AuthContext';
 import { fetchAddresses } from '../../services/address';
+import { getPreferredAddressId, pickPreferredAddress } from '../../utils/preferredAddress';
 import { fetchServerCart, normalizeCartEstimationResponse } from '../../services/cart';
 import { getFirstImageUrl } from '../../utils/imageUtils';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -66,6 +68,9 @@ function normalizeServerItems(res: any): any[] {
     isB2b: it.isB2b ?? it.product?.isB2b ?? false,
     isBoth: it.isBoth ?? it.product?.isBoth ?? false,
     stockQuantity: Number(it.stockQuantity ?? it.product?.stockQuantity ?? 99),
+    // Live, size-aware stock from the server (null = not tracked)
+    isOutOfStock: Boolean(it.isOutOfStock),
+    availableQuantity: it.availableQuantity ?? null,
     minQuantity: Number(it.minQuantity ?? it.product?.minQuantity ?? 1),
     quantity: Number(it.quantity ?? 1),
     image: it.imageUrl ?? it.image ?? it.productImage ?? it.product?.imageUrl ?? getFirstImageUrl(it) ?? getFirstImageUrl(it.product),
@@ -74,6 +79,11 @@ function normalizeServerItems(res: any): any[] {
     discount: it.discount ?? 0,
   }));
 }
+
+/** Out of stock = nothing left (size-aware when the server says so). Such items are not ordered or charged. */
+const isItemOutOfStock = (item: any) =>
+  Boolean(item?.isOutOfStock) || Number(item?.availableQuantity ?? item?.stockQuantity ?? 1) <= 0;
+const itemStockLimit = (item: any) => Number(item?.availableQuantity ?? item?.stockQuantity ?? 99);
 
 export function CartScreen({ navigation }: Props) {
   const { theme, isDark } = useTheme();
@@ -89,6 +99,9 @@ export function CartScreen({ navigation }: Props) {
   const [showGuestModal, setShowGuestModal] = useState(false);
   const [hasAddress, setHasAddress] = useState(false);
   const [shippingPincode, setShippingPincode] = useState<string>('');
+  // Country (ISO code) of the address used for the estimate — outside India = fixed international shipping
+  const shippingCountryRef = useRef('');
+  const addressesRef = useRef<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const pendingRemovals = useRef<Set<string>>(new Set());
 
@@ -124,6 +137,8 @@ export function CartScreen({ navigation }: Props) {
           isB2b: serverItem?.isB2b ?? item.isB2b,
           isBoth: serverItem?.isBoth ?? item.isBoth,
           stockQuantity: serverItem?.stockQuantity ?? item.stockQuantity,
+          isOutOfStock: Boolean(serverItem?.isOutOfStock),
+          availableQuantity: serverItem?.availableQuantity ?? null,
           minQuantity: serverItem?.minQuantity ?? item.minQuantity,
           image: item.image || serverItem?.image,
           name: item.name || serverItem?.name,
@@ -134,8 +149,11 @@ export function CartScreen({ navigation }: Props) {
       .filter(item => !pendingRemovals.current.has(String(item.id ?? item.productId))),
     [ctxItems, serverItemMap]
   );
-  const optimisticTotalItems = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items]);
-  const optimisticTotalAmount = useMemo(() => items.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * item.quantity, 0), [items]);
+  // Out-of-stock items stay visible but are not counted, charged or ordered
+  const orderableItems = useMemo(() => items.filter(item => !isItemOutOfStock(item)), [items]);
+  const outOfStockItems = useMemo(() => items.filter(item => isItemOutOfStock(item)), [items]);
+  const optimisticTotalItems = useMemo(() => orderableItems.reduce((sum, item) => sum + item.quantity, 0), [orderableItems]);
+  const optimisticTotalAmount = useMemo(() => orderableItems.reduce((sum, item) => sum + getEffectiveUnitPrice(item) * item.quantity, 0), [orderableItems]);
 
   const allSelected = items.length > 0 && selectedIds.size === items.length;
 
@@ -194,7 +212,7 @@ export function CartScreen({ navigation }: Props) {
 
   const refreshEstimation = async (pincode?: string) => {
     if (!user?.id) return;
-    const estRes = await getEstimation(pincode).catch(() => null);
+    const estRes = await getEstimation(pincode, pincode ? shippingCountryRef.current || undefined : undefined).catch(() => null);
     const estimation = normalizeCartEstimationResponse(estRes);
     if (estimation) setEstimation({ ...estimation, addressFound: Boolean(pincode) });
   };
@@ -222,12 +240,16 @@ export function CartScreen({ navigation }: Props) {
         const hasAddr = addresses.length > 0;
         setHasAddress(hasAddr);
 
+        addressesRef.current = addresses;
         if (hasAddr) {
-          const defaultAddress = addresses.find((addr: any) => addr.isDefault) || addresses[0];
+          // The address picked on Home (location selector) / Checkout — not just the newest one
+          const defaultAddress = pickPreferredAddress(addresses, await getPreferredAddressId());
           const pin = getPostalCode(defaultAddress);
+          shippingCountryRef.current = String(defaultAddress?.countryCode || '');
           setShippingPincode(pin);
           await refreshEstimation(pin || undefined);
         } else {
+          shippingCountryRef.current = '';
           setShippingPincode('');
           await refreshEstimation();
         }
@@ -235,6 +257,28 @@ export function CartScreen({ navigation }: Props) {
       .catch(() => { setLoadingItems(false); })
       .finally(() => setLoadingEst(false));
   }, [isAuthenticated, user?.id, ctxItems.length]);
+
+  // Back on the Cart tab after picking another location on Home → estimate for that address
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      getPreferredAddressId().then(id => {
+        if (!alive) return;
+        const addr = pickPreferredAddress(addressesRef.current, id);
+        if (!addr) return;
+        const pin = getPostalCode(addr);
+        const country = String(addr.countryCode || '');
+        if (pin === shippingPincode && country === shippingCountryRef.current) return;
+        shippingCountryRef.current = country;
+        if (pin === shippingPincode) void refreshEstimation(pin || undefined);
+        else setShippingPincode(pin);
+      });
+      return () => {
+        alive = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [shippingPincode]),
+  );
 
   useEffect(() => {
     if (!isAuthenticated || !user?.id || items.length === 0) return;
@@ -373,9 +417,10 @@ export function CartScreen({ navigation }: Props) {
           const effectivePrice = getEffectiveUnitPrice(item);
           const originalPrice = Number(item.basePrice || item.price || 0);
           const hasDiscount = false; // Direct price only for business users
-          const maxQty = Number(item.stockQuantity ?? 99);
-          const isOutOfStock = maxQty === 0;
+          const maxQty = itemStockLimit(item);
+          const isOutOfStock = isItemOutOfStock(item);
           const isLowStock = !isOutOfStock && item.quantity >= maxQty;
+          const exceedsStock = !isOutOfStock && item.quantity > maxQty;
           const imageUrl = item.image || getFirstImageUrl(item);
 
           return (
@@ -459,11 +504,15 @@ export function CartScreen({ navigation }: Props) {
                 {/* Stock warnings */}
                 {isOutOfStock ? (
                   <Text style={{ color: colors.error, fontFamily: fontFamily.sans, fontSize: fontSize.xs, marginTop: 4 }}>
-                    Currently unavailable
+                    Out of stock — this item won't be included in your order
+                  </Text>
+                ) : exceedsStock ? (
+                  <Text style={{ color: colors.error, fontFamily: fontFamily.sansMedium, fontSize: fontSize.xs, marginTop: 4 }}>
+                    Only {maxQty} left — please reduce the quantity
                   </Text>
                 ) : isLowStock ? (
                   <Text style={{ color: '#D97706', fontFamily: fontFamily.sans, fontSize: fontSize.xs, marginTop: 4 }}>
-                    Only {item.stockQuantity} left
+                    Only {maxQty} left
                   </Text>
                 ) : null}
 
@@ -547,6 +596,16 @@ export function CartScreen({ navigation }: Props) {
                 </Text>
               )}
 
+              {/* International shipping note (retail, outside India) */}
+              {estimation?.isInternational && hasAddress && (
+                <View style={[styles.infoBanner, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderRadius: radius.lg, marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  <AppIcon name="earth" size={16} color="#2563EB" />
+                  <Text style={{ color: '#1E40AF', fontFamily: fontFamily.sansMedium, fontSize: fontSize.xs, flex: 1 }}>
+                    International shipping up to 1 kg. {estimation?.internationalShippingNote || 'Final Shipping charges will be confirmed before shipping on basis of weight'}
+                  </Text>
+                </View>
+              )}
+
               {/* B2B shipping note */}
               {estimation?.deliveryEstimate?.b2b_shipping && (
                 <View style={[styles.infoBanner, { backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderRadius: radius.lg, marginTop: 10 }]}>
@@ -597,8 +656,23 @@ export function CartScreen({ navigation }: Props) {
               )}
             </>
 
+            {outOfStockItems.length > 0 && (
+              <View style={[styles.infoBanner, { backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderRadius: radius.lg, marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }]}>
+                <AppIcon name="alert-circle-outline" size={16} color="#DC2626" />
+                <Text style={{ color: '#991B1B', fontFamily: fontFamily.sansMedium, fontSize: fontSize.xs, flex: 1 }}>
+                  {outOfStockItems.length} {outOfStockItems.length === 1 ? 'item is' : 'items are'} out of stock and won't be included in your order.
+                </Text>
+                <TouchableOpacity
+                  onPress={() => outOfStockItems.forEach(item => removeItem(item.productId ?? item.id))}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={{ color: '#DC2626', fontFamily: fontFamily.sansBold, fontSize: fontSize.xs }}>Remove</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {(() => {
-              const isCheckoutDisabled = isB2bUser && subtotal < B2B_MIN_ORDER;
+              const nothingToOrder = orderableItems.length === 0;
+              const isCheckoutDisabled = nothingToOrder || (isB2bUser && subtotal < B2B_MIN_ORDER);
               if (isCheckoutDisabled) {
                 return (
                   <TouchableOpacity
@@ -607,11 +681,13 @@ export function CartScreen({ navigation }: Props) {
                         navigation.getParent()?.navigate('Auth' as never);
                         return;
                       }
-                      show({
-                        type: 'warning',
-                        title: 'Minimum Order Required',
-                        message: `B2B orders require a minimum of ₹${B2B_MIN_ORDER.toLocaleString('en-IN')}.`,
-                      });
+                      show(nothingToOrder
+                        ? { type: 'warning', title: 'Out of Stock', message: 'All items in your bag are out of stock.' }
+                        : {
+                          type: 'warning',
+                          title: 'Minimum Order Required',
+                          message: `B2B orders require a minimum of ₹${B2B_MIN_ORDER.toLocaleString('en-IN')}.`,
+                        });
                     }}
                     disabled={true}
                     style={[

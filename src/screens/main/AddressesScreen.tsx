@@ -5,7 +5,16 @@ import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { createAddress, deleteAddress, fetchAddresses, fetchStates, updateAddress } from '../../services/address';
+import { createAddress, deleteAddress, fetchAddresses, updateAddress } from '../../services/address';
+import {
+  AddressLocationFields,
+  EMPTY_LOCATION,
+  formatAddressLocation,
+  locationFromAddress,
+  locationPayload,
+  validateLocation,
+  type AddressLocation,
+} from '../../components/AddressLocationFields';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { MainStackParamList } from '../../navigation/types';
 
@@ -24,11 +33,13 @@ export function AddressesScreen({ navigation }: Props) {
   const { user } = useAuth();
   const { show } = useAppModal();
   const [addresses, setAddresses] = useState<any[]>([]);
-  const [states, setStates] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ Addtype: '1', line1: '', line2: '', cityName: '', stateId: '', postal_code: '' });
+  const [form, setForm] = useState({ Addtype: '1', line1: '', line2: '' });
+  // PIN / postal code first → country, state and city filled automatically
+  const [location, setLocation] = useState<AddressLocation>(EMPTY_LOCATION);
+  const [locationErrors, setLocationErrors] = useState<Record<string, string>>({});
 
   const refresh = async () => {
     if (!user) return;
@@ -39,12 +50,10 @@ export function AddressesScreen({ navigation }: Props) {
 
   useEffect(() => {
     if (!user) return;
-    Promise.all([fetchAddresses(user.id), fetchStates()]).then(([a, s]) => {
+    fetchAddresses(user.id).then(a => {
       const addrData = a?.data?.data ?? a?.data ?? a?.result?.data ?? a?.result ?? [];
-      const stateData = s?.data?.data ?? s?.data ?? s?.result?.data ?? s?.result ?? [];
       setAddresses(Array.isArray(addrData) ? addrData : []);
-      setStates(Array.isArray(stateData) ? stateData : []);
-    });
+    }).catch(() => {});
   }, [user]);
 
   if (!user) {
@@ -76,19 +85,30 @@ export function AddressesScreen({ navigation }: Props) {
   }
 
   const resetForm = () => {
-    setForm({ Addtype: '1', line1: '', line2: '', cityName: '', stateId: '', postal_code: '' });
+    setForm({ Addtype: '1', line1: '', line2: '' });
+    setLocation(EMPTY_LOCATION);
+    setLocationErrors({});
     setEditing(null);
     setShowForm(false);
   };
 
   const handleSave = async () => {
-    if (!form.line1.trim() || !form.cityName.trim() || !form.postal_code.trim()) {
-      show({ type: 'warning', title: 'Missing Fields', message: 'Please fill in Address Line 1, City, and Postal Code.' });
+    const locErrs = validateLocation(location);
+    setLocationErrors(locErrs);
+    if (!form.line1.trim() || Object.keys(locErrs).length > 0) {
+      show({ type: 'warning', title: 'Missing Fields', message: 'Please fill in Address Line 1, PIN / Postal Code, Country, State and City.' });
       return;
     }
     setLoading(true);
     try {
-      const payload = { ...form, userId: user.id, stateId: Number(form.stateId), Addtype: Number(form.Addtype), countryId: 1, createdBy: user.id, updatedBy: user.id };
+      const payload = {
+        ...form,
+        ...locationPayload(location),
+        userId: user.id,
+        Addtype: Number(form.Addtype),
+        createdBy: user.id,
+        updatedBy: user.id,
+      };
       if (editing) await updateAddress(editing.id, payload);
       else await createAddress(payload);
       await refresh();
@@ -107,10 +127,9 @@ export function AddressesScreen({ navigation }: Props) {
       Addtype: String(address.AddTypeId ?? address.Addtype ?? 1),
       line1: address.line1 || '',
       line2: address.line2 || '',
-      cityName: address.cityName || '',
-      stateId: String(address.stateId ?? ''),
-      postal_code: address.postal_code || '',
     });
+    setLocation(locationFromAddress(address));
+    setLocationErrors({});
     setShowForm(true);
   };
 
@@ -199,10 +218,21 @@ export function AddressesScreen({ navigation }: Props) {
                 ))}
               </View>
 
+              <AddressLocationFields
+                key={editing ? `edit-${editing.id}` : 'new'}
+                value={location}
+                onChange={patch => {
+                  setLocation(prev => ({ ...prev, ...patch }));
+                  setLocationErrors(prev => {
+                    const next = { ...prev };
+                    Object.keys(patch).forEach(k => delete next[k]);
+                    return next;
+                  });
+                }}
+                errors={locationErrors}
+              />
               <Input label="Address Line 1 *" value={form.line1} onChangeText={v => setForm(s => ({ ...s, line1: v }))} placeholder="House/Flat no, Street" />
               <Input label="Address Line 2" value={form.line2} onChangeText={v => setForm(s => ({ ...s, line2: v }))} placeholder="Area, Landmark (optional)" />
-              <Input label="City *" value={form.cityName} onChangeText={v => setForm(s => ({ ...s, cityName: v }))} placeholder="City" />
-              <Input label="Postal Code *" value={form.postal_code} onChangeText={v => setForm(s => ({ ...s, postal_code: v }))} keyboardType="number-pad" placeholder="6-digit PIN code" maxLength={6} />
               <View style={{ flexDirection: 'row', gap: 12 }}>
                 <Button label={editing ? 'Update' : 'Save Address'} onPress={handleSave} loading={loading} style={{ flex: 1 }} />
                 <Button label="Cancel" onPress={resetForm} variant="outline" style={{ flex: 1 }} />
@@ -261,7 +291,7 @@ export function AddressesScreen({ navigation }: Props) {
                     <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: fontSize.sm, marginTop: 2 }}>{item.line2}</Text>
                   ) : null}
                   <Text style={{ color: colors.textMuted, fontFamily: fontFamily.sans, fontSize: fontSize.sm, marginTop: 2 }}>
-                    {[item.cityName, item.postal_code].filter(Boolean).join(' — ')}
+                    {formatAddressLocation(item)}
                   </Text>
 
                   <View style={[styles.addrActions, { borderTopColor: colors.border }]}>

@@ -2,7 +2,7 @@ import { Linking, Platform } from 'react-native';
 import { API_BASE_URL } from './api';
 import { apiFetch } from './http';
 
-export const CURRENT_APP_VERSION = '1.0.15';
+export const CURRENT_APP_VERSION = '1.0.16';
 
 export interface AppVersionInfo {
   latestVersion: string;
@@ -17,8 +17,8 @@ export interface AppVersionInfo {
 }
 
 export const DEFAULT_B2B_VERSION_CONFIG: AppVersionInfo = {
-  latestVersion: '1.0.15',
-  minVersion: '1.0.14',
+  latestVersion: '1.0.16',
+  minVersion: '1.0.15',
   forceUpdate: false,
   title: 'New Version Available',
   message:
