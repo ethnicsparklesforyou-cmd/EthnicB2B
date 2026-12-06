@@ -30,6 +30,16 @@ target 'JwelleryApp' do
       :mac_catalyst_enabled => false,
       # :ccache_enabled => true
     )
+
+    # With dynamic frameworks (required by React Native Firebase) every pod must link what it uses.
+    # react-native-razorpay calls RazorpayCheckout from Razorpay.framework (razorpay-core-pod), but
+    # it only depends on razorpay-pod, so CocoaPods never adds that framework to its link flags.
+    installer.pods_project.targets.each do |target|
+      next unless target.name == 'react-native-razorpay'
+      target.build_configurations.each do |config|
+        config.build_settings['OTHER_LDFLAGS'] = ['$(inherited)', '-framework', '"Razorpay"']
+      end
+    end
     installer.pods_project.targets.each do |target|
       target.build_configurations.each do |config|
         config.build_settings['SUPPORTED_PLATFORMS'] = 'iphoneos'
