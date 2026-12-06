@@ -97,12 +97,23 @@ jobs:
       - name: Build Archive
         run: |
           cd ios
-          # The NotificationService extension (push images) must carry the app's exact version,
-          # so read it from the app target and apply it to every target in this build.
-          APP_SETTINGS=$(xcodebuild -project JwelleryApp.xcodeproj -target JwelleryApp -configuration Release -showBuildSettings 2>/dev/null)
-          APP_VERSION=$(echo "$APP_SETTINGS" | awk -F' = ' '/^ *MARKETING_VERSION = /{print $2; exit}')
-          APP_BUILD=$(echo "$APP_SETTINGS" | awk -F' = ' '/^ *CURRENT_PROJECT_VERSION = /{print $2; exit}')
-          echo "App version $APP_VERSION ($APP_BUILD)"
+          # The NotificationService extension (push images) must carry the app's exact version.
+          # Read it from the app target's settings in the project file (no xcodebuild call, which
+          # can fail before pods/packages resolve) and apply it to every target in this build.
+          read APP_VERSION APP_BUILD < <(awk '
+            /buildSettings = \{/ { inb=1; app=0; mv=""; pv=""; next }
+            inb && /INFOPLIST_FILE = JwelleryApp\/Info.plist;/ { app=1 }
+            inb && /MARKETING_VERSION = / { mv=$3 }
+            inb && /CURRENT_PROJECT_VERSION = / { pv=$3 }
+            inb && /^[[:space:]]*\};/ { if (app && mv != "") { gsub(/[";]/,"",mv); gsub(/[";]/,"",pv); print mv, pv; exit } inb=0 }
+          ' JwelleryApp.xcodeproj/project.pbxproj) || true
+          VERSION_ARGS=()
+          if [ -n "$APP_VERSION" ] && [ -n "$APP_BUILD" ]; then
+            echo "App version $APP_VERSION ($APP_BUILD)"
+            VERSION_ARGS=(MARKETING_VERSION="$APP_VERSION" CURRENT_PROJECT_VERSION="$APP_BUILD")
+          else
+            echo "::warning::Could not read the app version; building with each target's own version"
+          fi
           xcodebuild -workspace JwelleryApp.xcworkspace \
                      -scheme JwelleryApp \
                      -sdk iphoneos \
@@ -110,8 +121,7 @@ jobs:
                      -configuration Release \
                      -archivePath $RUNNER_TEMP/JwelleryApp.xcarchive \
                      CODE_SIGNING_ALLOWED=NO \
-                     MARKETING_VERSION="$APP_VERSION" \
-                     CURRENT_PROJECT_VERSION="$APP_BUILD" \
+                     "${VERSION_ARGS[@]}" \
                      archive
 
       - name: Embed entitlements in archive (push notifications)
