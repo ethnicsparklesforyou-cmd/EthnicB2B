@@ -20,20 +20,31 @@ export async function createAddress(payload: Record<string, unknown>) {
   return response.json();
 }
 
+/** Throws when the server reports failure, so screens show an error instead of a false success. */
+async function jsonOrThrow(response: Response) {
+  const json = await response.json();
+  if (!response.ok || json?.success === false) {
+    throw new Error(json?.statusMessage || `Request failed (${response.status})`);
+  }
+  return json;
+}
+
 export async function updateAddress(addressId: number, payload: Record<string, unknown>) {
   const response = await apiFetch(`${API_BASE_URL}addresses/update/${addressId}`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return response.json();
+  return jsonOrThrow(response);
 }
 
-export async function deleteAddress(addressId: number) {
+export async function deleteAddress(addressId: number, updatedBy?: number) {
   const response = await apiFetch(`${API_BASE_URL}addresses/delete/${addressId}`, {
     method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ updatedBy: updatedBy ?? null }),
   });
-  return response.json();
+  return jsonOrThrow(response);
 }
 
 /** All countries `{ code, name, id }` (India first). */

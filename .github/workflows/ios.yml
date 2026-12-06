@@ -97,6 +97,12 @@ jobs:
       - name: Build Archive
         run: |
           cd ios
+          # The NotificationService extension (push images) must carry the app's exact version,
+          # so read it from the app target and apply it to every target in this build.
+          APP_SETTINGS=$(xcodebuild -project JwelleryApp.xcodeproj -target JwelleryApp -configuration Release -showBuildSettings 2>/dev/null)
+          APP_VERSION=$(echo "$APP_SETTINGS" | awk -F' = ' '/^ *MARKETING_VERSION = /{print $2; exit}')
+          APP_BUILD=$(echo "$APP_SETTINGS" | awk -F' = ' '/^ *CURRENT_PROJECT_VERSION = /{print $2; exit}')
+          echo "App version $APP_VERSION ($APP_BUILD)"
           xcodebuild -workspace JwelleryApp.xcworkspace \
                      -scheme JwelleryApp \
                      -sdk iphoneos \
@@ -104,7 +110,27 @@ jobs:
                      -configuration Release \
                      -archivePath $RUNNER_TEMP/JwelleryApp.xcarchive \
                      CODE_SIGNING_ALLOWED=NO \
+                     MARKETING_VERSION="$APP_VERSION" \
+                     CURRENT_PROJECT_VERSION="$APP_BUILD" \
                      archive
+
+      - name: Embed entitlements in archive (push notifications)
+        # The archive is built with CODE_SIGNING_ALLOWED=NO, which leaves the entitlements out.
+        # Export re-signs with the entitlements found on the archived app, so ad-hoc sign it here
+        # with JwelleryApp.entitlements (aps-environment); otherwise iOS push silently never works.
+        run: |
+          APP=$(ls -d "$RUNNER_TEMP"/JwelleryApp.xcarchive/Products/Applications/*.app | head -n 1)
+          if [ -d "$APP/Frameworks" ]; then
+            find "$APP/Frameworks" -maxdepth 1 \( -name "*.framework" -o -name "*.dylib" \) -print0 |
+              xargs -0 -I{} codesign --force --sign - --timestamp=none "{}"
+          fi
+          # Push-image extension (no entitlements needed; nested code must be signed before the app)
+          if [ -d "$APP/PlugIns" ]; then
+            find "$APP/PlugIns" -maxdepth 1 -name "*.appex" -print0 |
+              xargs -0 -I{} codesign --force --sign - --timestamp=none "{}"
+          fi
+          codesign --force --sign - --timestamp=none --entitlements ios/JwelleryApp/JwelleryApp.entitlements "$APP"
+          codesign -d --entitlements - "$APP"
 
       - name: Export IPA & App Store Sign
         env:
@@ -121,6 +147,22 @@ jobs:
                      -authenticationKeyPath "$KEY_PATH" \
                      -authenticationKeyID "$KEY_ID" \
                      -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Verify push entitlement in IPA
+        run: |
+          IPA_FILE=$(ls "$RUNNER_TEMP"/build/*.ipa | head -n 1)
+          rm -rf "$RUNNER_TEMP/ipa-check" && mkdir -p "$RUNNER_TEMP/ipa-check"
+          unzip -q "$IPA_FILE" -d "$RUNNER_TEMP/ipa-check"
+          if codesign -d --entitlements - "$RUNNER_TEMP"/ipa-check/Payload/*.app 2>/dev/null | grep -q "aps-environment"; then
+            echo "✅ aps-environment present: push notifications enabled"
+          else
+            echo "::warning::IPA has no aps-environment entitlement; iOS push notifications will not arrive. Enable Push Notifications for this App ID at developer.apple.com."
+          fi
+          if ls -d "$RUNNER_TEMP"/ipa-check/Payload/*.app/PlugIns/NotificationService.appex >/dev/null 2>&1; then
+            echo "✅ NotificationService extension embedded: push images enabled on iOS"
+          else
+            echo "::warning::NotificationService.appex missing from the IPA; iOS push notifications will show without images."
+          fi
 
       - name: Save Build Artifacts
         uses: actions/upload-artifact@v4

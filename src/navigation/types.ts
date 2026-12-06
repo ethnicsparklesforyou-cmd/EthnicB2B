@@ -16,6 +16,7 @@ export type MainStackParamList = {
   Profile: undefined;
   Addresses: undefined;
   Settings: undefined;
+  Notifications: undefined;
 };
 
 export type TabParamList = {

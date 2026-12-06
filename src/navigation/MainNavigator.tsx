@@ -15,6 +15,7 @@ import { OrderSuccessScreen } from '../screens/main/OrderSuccessScreen';
 import { OrdersScreen } from '../screens/main/OrdersScreen';
 import { WishlistScreen } from '../screens/main/WishlistScreen';
 import { OrderDetailScreen } from '../screens/main/OrderDetailScreen';
+import { NotificationsScreen } from '../screens/main/NotificationsScreen';
 import { useCart } from '../context/CartContext';
 import { useTheme } from '../context/ThemeContext';
 import { AppIcon } from '../components/common';
@@ -118,6 +119,7 @@ export function MainNavigator() {
       <Stack.Screen name="Profile" component={ProfileScreen} />
       <Stack.Screen name="Addresses" component={AddressesScreen} />
       <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} />
     </Stack.Navigator>
   );
 }

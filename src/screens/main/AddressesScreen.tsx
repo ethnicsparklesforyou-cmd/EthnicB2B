@@ -157,7 +157,7 @@ export function AddressesScreen({ navigation }: Props) {
           label: 'Delete', variant: 'danger', onPress: async () => {
             setLoading(true);
             try {
-              await deleteAddress(id);
+              await deleteAddress(id, user?.id);
               await refresh();
               show({ type: 'success', title: 'Deleted', message: 'Address removed.' });
             } catch {

@@ -34,3 +34,16 @@
 -dontwarn com.facebook.react.**
 -dontwarn okhttp3.**
 -dontwarn okio.**
+
+# Razorpay Checkout (recommended by Razorpay; the SDK also ships these as consumer rules)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface
+-keepattributes *Annotation*
+-dontwarn com.razorpay.**
+-keep class com.razorpay.** {*;}
+-optimizations !method/inlining/*
+-keepclasseswithmembers class * {
+    public void onPayment*(...);
+}

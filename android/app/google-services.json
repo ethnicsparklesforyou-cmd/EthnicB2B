@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "548384503463",
+    "project_id": "ethnic-sparkles",
+    "storage_bucket": "ethnic-sparkles.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:548384503463:android:f02bcfe292c3b7212bcd82",
+        "android_client_info": {
+          "package_name": "com.ethnicsparkles.business"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCJqHn6sLgrFRUVkZ5km4IH5Zqr8ShQ9t4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

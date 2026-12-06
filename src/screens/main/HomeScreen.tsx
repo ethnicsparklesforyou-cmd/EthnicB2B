@@ -45,6 +45,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppIcon, AppGradient, LocationSelectModal, AppUpdateModal } from '../../components/common';
 import { LOCATION_STORAGE_KEY } from '../../components/common/LocationSelectModal';
+import { addressLabel, pickPreferredAddress, setPreferredAddress } from '../../utils/preferredAddress';
 import { useFocusEffect } from '@react-navigation/native';
 import { useKeepScrollPosition } from '../../utils/useKeepScrollPosition';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,6 +53,7 @@ import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { TabParamList } from '../../navigation/types';
 
 import { bx } from '../../theme/brand';
+import { NotificationBellButton } from '../../components/NotificationBellButton';
 /** Last loaded home screen data — shown instantly on the next launch, then refreshed. */
 const HOME_CACHE_KEY = '@home_screen_cache_v1';
 
@@ -1167,59 +1169,40 @@ export function HomeScreen({ navigation }: Props) {
 
   const loadUserLocation = useCallback(() => {
     AsyncStorage.getItem(LOCATION_STORAGE_KEY).then(raw => {
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          if (parsed?.label) {
-            setLocationLabel(parsed.label);
-            return;
-          }
-        } catch { }
+      let cached: { label?: string; addressId?: number } | null = null;
+      try {
+        cached = raw ? JSON.parse(raw) : null;
+      } catch {
+        cached = null;
       }
+      // Show the last pick straight away; for a signed-in customer it is checked against the
+      // server below, because the address may have been deleted (or belong to another account).
+      if (cached?.label) setLocationLabel(cached.label);
 
       if (!user?.id) {
-        setLocationLabel('Select Location');
+        if (!cached?.label) setLocationLabel('Select Location');
         return;
       }
       fetchAddresses(user.id)
         .then((res: any) => {
           const list = res?.data?.data ?? res?.data ?? res?.result?.data ?? res?.result ?? [];
           const addressList = Array.isArray(list) ? list : [];
-          const primary = addressList.find((a: any) => a.isDefault || a.is_default || String(a.isDefault) === '1') ?? addressList[0];
+          const cachedId = Number(cached?.addressId);
+          const primary = pickPreferredAddress(addressList, Number.isFinite(cachedId) && cachedId > 0 ? cachedId : null);
 
           if (!primary) {
+            // No saved addresses left: forget the stale pick
+            AsyncStorage.removeItem(LOCATION_STORAGE_KEY).catch(() => {});
             setLocationLabel('Select Location');
             return;
           }
-
-          const line1 = (primary?.line1 || primary?.addressLine1 || primary?.address_line1 || '').trim();
-          const city = (primary?.cityName || primary?.city || '').trim();
-          const state = (primary?.stateName || primary?.state_name || primary?.state || '').trim();
-          const postalCode = String(primary?.postal_code || primary?.pincode || primary?.zipCode || '').trim();
-
-          const cleanLine1 = line1 && line1 !== 'undefined' && line1 !== 'null' ? line1 : null;
-          const cleanCity = city && city !== 'undefined' && city !== 'null' ? city : null;
-          const cleanState = state && state !== 'undefined' && state !== 'null' ? state : null;
-          const cleanPostal = postalCode && postalCode !== 'undefined' && postalCode !== 'null' ? postalCode : null;
-
-          if (cleanLine1 && cleanCity) {
-            setLocationLabel(`${cleanLine1}, ${cleanCity}`);
-          } else if (cleanLine1 && cleanPostal) {
-            setLocationLabel(`${cleanLine1}, ${cleanPostal}`);
-          } else if (cleanCity && cleanState) {
-            setLocationLabel(`${cleanCity}, ${cleanState}`);
-          } else if (cleanCity && cleanPostal) {
-            setLocationLabel(`${cleanCity} - ${cleanPostal}`);
-          } else if (cleanCity) {
-            setLocationLabel(cleanCity);
-          } else if (cleanPostal) {
-            setLocationLabel(`PIN ${cleanPostal}`);
-          } else {
-            setLocationLabel('Select Location');
-          }
+          const label = addressLabel(primary);
+          setLocationLabel(label);
+          // Keep the phone's copy in step (deleted / edited address, or first visit)
+          if (Number(primary.id) !== cachedId || cached?.label !== label) setPreferredAddress(primary);
         })
         .catch(() => {
-          setLocationLabel('Select Location');
+          if (!cached?.label) setLocationLabel('Select Location');
         });
     });
   }, [user]);
@@ -1604,6 +1587,7 @@ export function HomeScreen({ navigation }: Props) {
           </View>
 
           <View style={styles.topBarRight}>
+            <NotificationBellButton />
             <Animated.View style={{ transform: [{ scale: pressScale }] }}>
               <TouchableOpacity
                 onPress={handleThemeToggle}

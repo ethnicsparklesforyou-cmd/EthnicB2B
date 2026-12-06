@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive launcher icon foreground: the logo, sized so it fills the 72dp circle Android shows
+     (launcher, notifications, settings) instead of sitting small inside a white circle. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_launcher_art"
+    android:inset="8.33%" />

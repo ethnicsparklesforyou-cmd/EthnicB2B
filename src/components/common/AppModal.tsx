@@ -33,14 +33,17 @@ const AppModalContext = createContext<AppModalContextValue | null>(null);
 type IconName = React.ComponentProps<typeof AppIcon>['name'];
 const RED = '#E11D48';
 
-/** Icon + tint per dialog kind. `brand` = use the theme's primary colour. */
+/** Glyph + tint per dialog kind (shown white on a solid badge). `brand` = theme's primary colour. */
 const TYPE_CONFIG: Record<ModalType, { icon: IconName; tint: string | 'brand' }> = {
-  info: { icon: 'information-outline', tint: 'brand' },
-  success: { icon: 'check-circle-outline', tint: '#059669' },
-  error: { icon: 'close-circle-outline', tint: RED },
-  warning: { icon: 'alert-outline', tint: '#D97706' },
-  confirm: { icon: 'help-circle-outline', tint: 'brand' },
+  info: { icon: 'information-variant', tint: 'brand' },
+  success: { icon: 'check-bold', tint: '#16A34A' },
+  error: { icon: 'close-thick', tint: RED },
+  warning: { icon: 'exclamation-thick', tint: '#F59E0B' },
+  confirm: { icon: 'help', tint: 'brand' },
 };
+
+/** A plain "done" notice (success, only the default OK) closes itself after this long. */
+const AUTO_CLOSE_MS = 2000;
 
 function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) {
   const { theme, isDark } = useTheme();
@@ -50,7 +53,8 @@ function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) 
   const hasDanger = actions.some(a => a.variant === 'danger');
   const base = TYPE_CONFIG[state.type ?? 'info'];
   // A destructive confirmation reads best with a red trash icon
-  const icon: IconName = hasDanger ? 'trash-can-outline' : base.icon;
+  const icon: IconName = hasDanger ? 'trash-can' : base.icon;
+  const autoClose = state.type === 'success' && !state.actions;
   const tint = hasDanger ? RED : base.tint === 'brand' ? colors.primary : base.tint;
 
   // Card springs in; backdrop fades (Modal's own fade)
@@ -65,6 +69,15 @@ function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) 
       Animated.timing(opacity, { toValue: 1, duration: 160, easing: Easing.out(Easing.quad), useNativeDriver: true }),
     ]).start();
   }, [state.visible, scale, opacity]);
+
+  // "Saved" / "Updated" style notices need no tap: close by themselves (OK still works)
+  const hideRef = useRef(hide);
+  hideRef.current = hide;
+  useEffect(() => {
+    if (!state.visible || !autoClose) return;
+    const t = setTimeout(() => hideRef.current(), AUTO_CLOSE_MS);
+    return () => clearTimeout(t);
+  }, [state.visible, autoClose, state.title, state.message]);
 
   // Close first, then run the action — so an action that opens another dialog isn't closed right away
   const run = (action: ModalAction) => {
@@ -86,8 +99,10 @@ function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) 
       <Pressable style={styles.backdrop} onPress={dismiss}>
         <Animated.View style={{ width: '100%', alignItems: 'center', opacity, transform: [{ scale }] }}>
           <Pressable onPress={() => {}} style={[styles.card, { backgroundColor: cardBg }]}>
-            <View style={[styles.iconCircle, { backgroundColor: tint + (isDark ? '26' : '14') }]}>
-              <AppIcon name={icon} color={tint} size={26} />
+            <View style={[styles.iconHalo, { backgroundColor: tint + (isDark ? '2E' : '1A') }]}>
+              <View style={[styles.iconBadge, { backgroundColor: tint, shadowColor: tint }]}>
+                <AppIcon name={icon} color="#FFFFFF" size={28} />
+              </View>
             </View>
 
             <Text style={[styles.title, { color: colors.textPrimary, fontFamily: fontFamily.sansBold }]}>{state.title}</Text>
@@ -100,7 +115,8 @@ function AppModalView({ state, hide }: { state: ModalState; hide: () => void }) 
                 const isDanger = action.variant === 'danger';
                 const isSecondary = action.variant === 'outline' || action.variant === 'secondary';
                 const isPrimary = !isDanger && !isSecondary;
-                const flexStyle = actions.length === 2 ? { flex: 1 } : { alignSelf: 'stretch' as const };
+                // Two buttons share the row; a single button (or a stacked list) spans the full width
+                const flexStyle = actions.length === 2 ? { flex: 1 } : { width: '100%' as const };
                 const label = (
                   <Text
                     style={[
@@ -166,65 +182,76 @@ export function useAppModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    backgroundColor: 'rgba(15, 10, 30, 0.55)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: 32,
   },
   card: {
     width: '100%',
     maxWidth: 340,
-    borderRadius: 22,
-    paddingTop: 26,
-    paddingBottom: 18,
-    paddingHorizontal: 20,
+    borderRadius: 28,
+    paddingTop: 28,
+    paddingBottom: 20,
+    paddingHorizontal: 22,
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.22,
-    shadowRadius: 28,
-    elevation: 18,
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 0.25,
+    shadowRadius: 32,
+    elevation: 20,
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+  iconHalo: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 18,
+  },
+  iconBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 6,
   },
   title: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 20,
+    lineHeight: 26,
     textAlign: 'center',
-    letterSpacing: -0.2,
+    letterSpacing: -0.3,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 14.5,
+    lineHeight: 21,
     textAlign: 'center',
     marginTop: 6,
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
   },
   actions: {
     flexDirection: 'row',
     gap: 10,
     width: '100%',
-    marginTop: 22,
+    marginTop: 24,
   },
   actionsStacked: {
     flexDirection: 'column',
   },
   btn: {
-    height: 48,
-    borderRadius: 14,
+    height: 50,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 14,
     overflow: 'hidden',
   },
   btnText: {
-    fontSize: 15,
-    letterSpacing: 0.2,
+    fontSize: 15.5,
+    letterSpacing: 0.3,
   },
 });

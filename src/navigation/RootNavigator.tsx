@@ -14,6 +14,7 @@ import {
   type AppVersionInfo,
 } from '../services/appUpdate';
 import type { RootStackParamList } from './types';
+import { navigationRef } from './navigationRef';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -69,7 +70,7 @@ export function RootNavigator() {
   const AuthScreen = () => <AuthNavigator />;
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer ref={navigationRef} theme={navTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade' }}>
         {isAuthenticated ? (
           <Stack.Screen name="Main" component={MainNavigator} />

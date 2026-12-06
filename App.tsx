@@ -8,6 +8,7 @@ import { WishlistProvider } from './src/context/WishlistContext';
 import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { AppModalProvider, useAppModal } from './src/components/common';
+import { NotificationProvider } from './src/context/NotificationContext';
 
 function AppStatusBar() {
   const isDarkMode = useColorScheme() === 'dark';
@@ -55,7 +56,10 @@ function App() {
           <CartProvider>
             <WishlistProvider>
               <AppModalProvider>
-                <AppShell />
+                {/* Live notifications from Admin → Push Notifications ('b2b' store) */}
+                <NotificationProvider store="b2b">
+                  <AppShell />
+                </NotificationProvider>
               </AppModalProvider>
             </WishlistProvider>
           </CartProvider>
